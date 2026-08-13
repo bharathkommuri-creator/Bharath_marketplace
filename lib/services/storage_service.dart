@@ -1,45 +1,42 @@
-﻿import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 /// Handles file uploads to Supabase Storage.
 ///
-/// Bucket: `listing-images` (must be created in Supabase Dashboard
+/// Bucket: `listing-images` (created in Supabase Dashboard
 /// under Storage → New Bucket, set to Public).
 class StorageService {
   static final _storage = Supabase.instance.client.storage;
   static const _bucket = 'listing-images';
   static const _uuid = Uuid();
 
-  /// Uploads a listing image and returns its public CDN URL.
+  /// Uploads image bytes to Supabase Storage (Cross-Platform: Web, Mobile, Desktop).
   ///
   /// Files are stored as `{userId}/{uuid}.jpg` for ownership isolation.
-  /// Throws [StorageException] on upload failure.
-  static Future<String> uploadListingImage({
-    required File imageFile,
+  /// Throws [StorageException] or [ArgumentError] on failure.
+  static Future<String> uploadListingImageBytes({
+    required Uint8List bytes,
+    required String extension,
     required String userId,
   }) async {
-    final ext = imageFile.path.split('.').last.toLowerCase();
+    final ext = extension.replaceAll('.', '').toLowerCase();
     final allowedExts = {'jpg', 'jpeg', 'png', 'webp'};
-    if (!allowedExts.contains(ext)) {
-      throw ArgumentError('Only JPG, PNG, and WebP images are allowed.');
-    }
+    final safeExt = allowedExts.contains(ext) ? ext : 'jpg';
 
     // Limit file size to 5MB
-    final sizeInBytes = await imageFile.length();
-    if (sizeInBytes > 5 * 1024 * 1024) {
+    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
       throw ArgumentError('Image must be smaller than 5MB.');
     }
 
-    final filename = '${_uuid.v4()}.$ext';
+    final filename = '${_uuid.v4()}.$safeExt';
     final storagePath = '$userId/$filename';
 
-    await _storage.from(_bucket).upload(
+    await _storage.from(_bucket).uploadBinary(
       storagePath,
-      imageFile,
+      bytes,
       fileOptions: FileOptions(
-        contentType: 'image/$ext',
+        contentType: 'image/$safeExt',
         upsert: false,
       ),
     );

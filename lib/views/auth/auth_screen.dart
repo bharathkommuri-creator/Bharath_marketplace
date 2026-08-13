@@ -14,10 +14,9 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   bool _isSignUp = false;
 
-  // Login Controllers
-  final _loginIdentifierController =
-      TextEditingController(text: 'ramesh@resalehub.in');
-  final _loginPasswordController = TextEditingController(text: 'password123');
+  // Login Controllers (empty by default for real user input)
+  final _loginIdentifierController = TextEditingController();
+  final _loginPasswordController = TextEditingController();
 
   // Sign Up Controllers
   final _signupNameController = TextEditingController();
@@ -255,7 +254,42 @@ class _AuthScreenState extends State<AuthScreen> {
                 Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+
+        Consumer<AuthProvider>(
+          builder: (context, auth, _) {
+            if (auth.lastError == null || auth.lastError!.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.shade300),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline_rounded,
+                      color: Colors.red.shade700, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      auth.lastError!,
+                      style: TextStyle(
+                        color: Colors.red.shade900,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+
         SizedBox(
           width: double.infinity,
           height: 48,
@@ -275,29 +309,47 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ],
             ),
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                shadowColor: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-              ),
-              onPressed: () async {
-                final authProvider = context.read<AuthProvider>();
-                final loggedIn = await authProvider.login(
-                  _loginIdentifierController.text,
-                  _loginPasswordController.text,
+            child: Consumer<AuthProvider>(
+              builder: (context, auth, _) {
+                return ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: auth.isLoading
+                      ? null
+                      : () async {
+                          final email = _loginIdentifierController.text.trim();
+                          final password = _loginPasswordController.text;
+                          if (email.isEmpty || password.isEmpty) {
+                            _showAuthError('Please enter both email and password.');
+                            return;
+                          }
+                          final loggedIn = await auth.login(email, password);
+                          if (!loggedIn && mounted && auth.lastError != null) {
+                            _showAuthError(auth.lastError);
+                          }
+                        },
+                  child: auth.isLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text(
+                          'Log In to Account →',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white),
+                        ),
                 );
-                if (!loggedIn && mounted)
-                  _showAuthError(authProvider.lastError);
               },
-              child: const Text(
-                'Log In to Account →',
-                style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white),
-              ),
             ),
           ),
         ),

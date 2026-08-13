@@ -179,6 +179,26 @@ class AuthProvider extends ChangeNotifier {
           email: row['email'] as String,
           role: role,
         );
+      } else {
+        // Auto-heal missing profile row for authenticated Supabase user
+        final currentUser = Supabase.instance.client.auth.currentUser;
+        if (currentUser != null) {
+          final userEmail = currentUser.email ?? 'user@resalehub.com';
+          final fullName = (currentUser.userMetadata?['full_name'] as String?) ??
+              userEmail.split('@').first;
+          await Supabase.instance.client.from('profiles').upsert({
+            'id': userId,
+            'full_name': fullName,
+            'email': userEmail,
+            'role': 'buyer',
+          });
+          return Profile(
+            id: userId,
+            fullName: fullName,
+            email: userEmail,
+            role: UserRole.buyer,
+          );
+        }
       }
     } catch (e) {
       debugPrint('[AuthProvider] _fetchProfileFromSupabase error: $e');

@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -29,7 +29,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   String _selectedCategory = 'Hotels';
   DateTime _eventDate = DateTime.now().add(const Duration(days: 14));
   int _calculatedDiscount = 0;
-  File? _pickedImageFile;
+  Uint8List? _pickedImageBytes;
+  String? _pickedImageExt;
   bool _isUploading = false;
 
   Future<void> _pickImage() async {
@@ -62,7 +63,14 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
     if (source == null) return;
     final picked = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1200);
-    if (picked != null) setState(() => _pickedImageFile = File(picked.path));
+    if (picked != null) {
+      final bytes = await picked.readAsBytes();
+      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+      setState(() {
+        _pickedImageBytes = bytes;
+        _pickedImageExt = ext;
+      });
+    }
   }
 
   void _recalculateDiscount() {
@@ -455,10 +463,10 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.4), style: BorderStyle.solid),
                   ),
-                  child: _pickedImageFile != null
+                  child: _pickedImageBytes != null
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: Image.file(_pickedImageFile!, fit: BoxFit.cover, width: double.infinity),
+                          child: Image.memory(_pickedImageBytes!, fit: BoxFit.cover, width: double.infinity),
                         )
                       : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -502,9 +510,10 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
                               // Upload image to Supabase Storage if one was picked.
                               String imageUrl = '';
-                              if (_pickedImageFile != null) {
-                                imageUrl = await StorageService.uploadListingImage(
-                                  imageFile: _pickedImageFile!,
+                              if (_pickedImageBytes != null) {
+                                imageUrl = await StorageService.uploadListingImageBytes(
+                                  bytes: _pickedImageBytes!,
+                                  extension: _pickedImageExt ?? 'jpg',
                                   userId: seller.id,
                                 );
                               }
@@ -547,6 +556,16 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                   content: Text(e.message),
                                   backgroundColor: Colors.red.shade700,
                                   duration: const Duration(seconds: 4),
+                                ),
+                              );
+                            } catch (e) {
+                              if (!context.mounted) return;
+                              final msg = e.toString().replaceFirst('Exception: ', '');
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Failed to post listing: $msg'),
+                                  backgroundColor: Colors.red.shade700,
+                                  duration: const Duration(seconds: 5),
                                 ),
                               );
                             } finally {

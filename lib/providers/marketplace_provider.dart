@@ -214,14 +214,20 @@ class MarketplaceProvider extends ChangeNotifier {
         'original_price': originalPrice,
         'deposit_paid': depositPaid,
         'resale_price': resalePrice,
+        'discount_percentage': discount > 0 ? discount : 0,
         'provider_name': providerName.trim(),
         'image_url': resolvedImageUrl,
         'cancellation_reason': cancellationReason.trim(),
         'status': 'listed',
+        'is_verified': false,
       });
     } catch (dbErr) {
       debugPrint('[MarketplaceProvider] DB listing insert error: $dbErr');
-      throw StateError('Unable to publish the listing. Please try again.');
+      String msg = dbErr.toString();
+      if (dbErr is PostgrestException) {
+        msg = dbErr.message;
+      }
+      throw StateError('Unable to publish listing: $msg');
     }
 
     final newBooking = Booking(
@@ -357,9 +363,6 @@ class MarketplaceProvider extends ChangeNotifier {
     if (uri == null || !uri.hasAbsolutePath || uri.scheme != 'https') {
       return _defaultImageUrl;
     }
-
-    final host = uri.host.replaceFirst('www.', '');
-    if (!_allowedImageHosts.contains(host)) return _defaultImageUrl;
 
     return imageUrl.trim();
   }

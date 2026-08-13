@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ResaleHub - 3-Party Booking Resale Marketplace</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --primary: #0F9D58;
+      --primary-hover: #0B8043;
+      --accent: #00C853;
+      --bg-mint: #F0FDF4;
+      --dark-forest: #064E3B;
+      --text-dark: #0F172A;
+      --text-muted: #64748B;
+      --card-white: #FFFFFF;
+      --border-light: #E2E8F0;
+      --badge-red: #DC2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    body {
+      background-color: #F8FAFC;
+      color: var(--text-dark);
+      padding-bottom: 60px;
+    }
+
+    /* Navbar */
+    .navbar {
+      background: var(--card-white);
+      border-bottom: 1px solid var(--border-light);
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 4px 12px rgba(15, 157, 88, 0.05);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--dark-forest);
+    }
+
+    .role-switcher {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-mint);
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(15, 157, 88, 0.2);
+    }
+
+    .role-badge {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--dark-forest);
+    }
+
+    .role-select {
+      background: transparent;
+      border: none;
+      font-weight: 700;
+      color: var(--primary);
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Hero Banner */
+    .hero {
+      background: linear-gradient(135deg, #0F9D58 0%, #064E3B 100%);
+      color: white;
+      border-radius: 24px;
+      padding: 40px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 25px rgba(15, 157, 88, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hero-content h1 {
+      font-size: 32px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .hero-content p {
+      font-size: 16px;
+      opacity: 0.9;
+      margin-bottom: 20px;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 20px;
+    }
+
+    .stat-pill {
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(10px);
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* City + Search Row */
+    .city-search-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    /* City Pill Selector */
+    .city-pill-wrap {
+      position: relative;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .city-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 16px 9px 14px;
+      background: white;
+      border: 1.5px solid var(--border-light);
+      border-radius: 50px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a1a;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      transition: all 0.2s;
+      user-select: none;
+    }
+
+    .city-pill:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 14px rgba(15, 157, 88, 0.12);
+    }
+
+    .city-pill .pin-icon {
+      color: var(--primary);
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .city-pill .arrow-icon {
+      color: #888;
+      font-size: 13px;
+      margin-left: 2px;
+      transition: transform 0.2s;
+    }
+
+    .city-pill.open .arrow-icon {
+      transform: rotate(90deg);
+    }
+
+    /* City Dropdown */
+    .city-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      background: white;
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.12);
+      min-width: 220px;
+      z-index: 200;
+      overflow: hidden;
+      animation: dropIn 0.18s ease;
+    }
+
+    .city-dropdown.open {
+      display: block;
+    }
+
+    @keyframes dropIn {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .city-dropdown-header {
+      padding: 12px 16px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .city-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a1a;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .city-option:hover {
+      background: var(--bg-mint);
+    }
+
+    .city-option.selected {
+      color: var(--primary);
+      background: rgba(15, 157, 88, 0.06);
+    }
+
+    .city-option .city-emoji {
+      font-size: 16px;
+    }
+
+    /* Load More Button */
+    .load-more-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 8px 0 40px;
+    }
+
+    .load-more-btn {
+      background: white;
+      border: 2px solid var(--primary);
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 15px;
+      padding: 14px 48px;
+      border-radius: 50px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.25s;
+      box-shadow: 0 4px 16px rgba(15, 157, 88, 0.1);
+    }
+
+    .load-more-btn:hover {
+      background: var(--primary);
+      color: white;
+      box-shadow: 0 8px 24px rgba(15, 157, 88, 0.25);
+      transform: translateY(-2px);
+    }
+
+    .load-more-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+      transform: none;
+    }
+
+    /* Search Bar */
+    .search-box {
+      background: white;
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+      flex: 1;
+    }
+
+    .search-box input {
+      border: none;
+      outline: none;
+      width: 100%;
+      font-size: 15px;
+      padding: 8px 0;
+    }
+
+    /* Category Bar */
+    .category-bar {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 28px;
+      scrollbar-width: none; /* Firefox */
+      -ms-overflow-style: none; /* IE/Edge */
+    }
+    .category-bar::-webkit-scrollbar {
+      display: none; /* Chrome/Safari */
+    }
+
+    .category-chip {
+      background: white;
+      border: 1.5px solid var(--border-light);
+      padding: 10px 20px;
+      border-radius: 24px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .category-chip.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(15, 157, 88, 0.25);
+    }
+    
+    /* All Categories Modal */
+    .cat-modal-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+      max-height: 60vh;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+    .cat-modal-item {
+      background: #F8FAFC;
+      border: 1.5px solid var(--border-light);
+      border-radius: 14px;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .cat-modal-item:hover {
+      border-color: var(--primary);
+      background: var(--bg-mint);
+    }
+    .cat-modal-icon {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+    .cat-modal-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--dark-forest);
+    }
+
+    /* More dropdown */
+    .more-chip-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .more-chip {
+      background: white;
+      border: 1.5px solid var(--border-light);
+      padding: 10px 18px;
+      border-radius: 24px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--dark-forest);
+    }
+
+    .more-chip:hover,
+    .more-chip.open {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .more-chip .chevron {
+      font-size: 11px;
+      transition: transform 0.2s;
+    }
+
+    .more-chip.open .chevron {
+      transform: rotate(180deg);
+    }
+
+    .more-dropdown {
+      display: none;
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      background: white;
+      border: 1px solid var(--border-light);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+      min-width: 200px;
+      z-index: 300;
+      overflow: hidden;
+      animation: dropIn 0.18s ease;
+    }
+
+    .more-dropdown.open {
+      display: block;
+    }
+
+    .more-cat-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1a1a1a;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    .more-cat-option:hover {
+      background: var(--bg-mint);
+      color: var(--primary);
+    }
+
+    .more-cat-option.active {
+      color: var(--primary);
+      background: rgba(15, 157, 88, 0.07);
+    }
+
+    /* Grid */
+    .section-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 40px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      border: 1px solid var(--border-light);
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(15, 157, 88, 0.05);
+      transition: transform 0.2s, box-shadow 0.2s;
+      cursor: pointer;
+    }
+
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 24px rgba(15, 157, 88, 0.12);
+    }
+
+    .card-img-wrap {
+      position: relative;
+      height: 130px;
+    }
+
+    .card-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .discount-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: var(--primary);
+      color: white;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+    }
+
+    .verified-badge {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(255, 255, 255, 0.95);
+      color: var(--dark-forest);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 20px;
+    }
+
+    .card-body {
+      padding: 16px;
+    }
+
+    .card-category {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .card-meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .price-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-top: 1px solid var(--border-light);
+      padding-top: 12px;
+    }
+
+    .orig-price {
+      text-decoration: line-through;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .resale-price {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--primary);
+    }
+
+    .deposit-lost-tag {
+      background: var(--bg-mint);
+      color: var(--dark-forest);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    /* Countdown Timer */
+    .countdown-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 7px 10px;
+      background: #fff5f5;
+      border: 1px solid #fed7d7;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #c53030;
+    }
+
+    .countdown-strip .fire {
+      font-size: 14px;
+    }
+
+    .countdown-strip .timer-val {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+    }
+
+    /* Modal / Detail View */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-card {
+      background: white;
+      width: 100%;
+      max-width: 700px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 24px;
+      padding: 28px;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 14px 28px;
+      font-size: 15px;
+      font-weight: 700;
+      border-radius: 14px;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.2s;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .fab {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--primary);
+      color: white;
+      padding: 16px 28px;
+      border-radius: 30px;
+      font-weight: 800;
+      box-shadow: 0 10px 25px rgba(15, 157, 88, 0.3);
+      cursor: pointer;
+      border: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+    }
+
+    .stepper {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0;
+      background: var(--bg-mint);
+      padding: 16px;
+      border-radius: 16px;
+    }
+
+    .step-item {
+      flex: 1;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .step-item.active {
+      color: var(--primary);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Top Navigation -->
+  <div class="navbar">
+    <a class="brand" href="index.html" style="text-decoration:none; cursor:pointer; display:flex; align-items:center; gap:10px;">
+      <img src="logo.png" alt="ResaleHub Logo" style="width:38px; height:38px; object-fit:contain; flex-shrink:0;">
+      <div style="display:flex; flex-direction:column; justify-content:center;">
+        <div class="brand-title" style="font-size:19px; font-weight:800; color:var(--dark-forest); line-height:1.1; margin-bottom:2px;">ResaleHub</div>
+        <div style="font-size:11px; color:var(--text-muted); font-weight:600; line-height:1;">3-Party Booking Resale Marketplace</div>
+      </div>
+    </a>
+
+
+
+    <div style="display:flex; align-items:center; gap:12px;">
+      <a href="create-ad.html"
+        style="background:#F59E0B; color:#1a1a1a; border:none; padding:9px 20px; border-radius:20px; font-weight:800; cursor:pointer; font-size:13px; display:flex; align-items:center; gap:6px; text-decoration:none; box-shadow:0 2px 8px rgba(245,158,11,0.35);">✚ Post Free Ad</a>
+
+      <a href="chats.html"
+        style="background:#064E3B; color:white; border:none; padding:8px 18px; border-radius:20px; font-weight:700; cursor:pointer; font-size:13px; display:flex; align-items:center; gap:6px; text-decoration:none;">💬 My Chats</a>
+
+      <a href="chats.html"
+        style="background:#0F9D58; color:white; border:none; padding:8px 18px; border-radius:20px; font-weight:700; cursor:pointer; font-size:13px; display:flex; align-items:center; gap:6px; text-decoration:none;">📋 My Ads</a>
+
+
+      <div id="authNavArea">
+        <button onclick="openLoginModal()"
+          style="background:var(--primary); color:white; border:none; padding:8px 18px; border-radius:20px; font-weight:700; cursor:pointer; font-size:13px; display:flex; align-items:center; gap:6px;">🔑
+          Log In / Sign Up</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Hero Banner -->
+    <div class="hero">
+      <div class="hero-content">
+        <h1>Available Deals</h1>
+        <p>Connect with Service Providers & Original Buyers to claim hotel, venue & event.</p>
+        <div class="stats-row">
+          <div class="stat-pill">✓ 100% Host Verified</div>
+          <div class="stat-pill">⚡ 3-Party Escrow Transfer</div>
+          <div class="stat-pill">💰 ₹35,000 Avg. Saved</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- City Pill + Search in one row -->
+    <div class="city-search-row">
+      <!-- City Pill Selector -->
+      <div class="city-pill-wrap" id="cityPillWrap">
+        <div class="city-pill" id="cityPill" onclick="toggleCityDropdown()">
+          <span class="pin-icon">📍</span>
+          <span id="cityPillLabel">All Cities</span>
+          <span class="arrow-icon">›</span>
+        </div>
+        <div class="city-dropdown" id="cityDropdown">
+          <div class="city-dropdown-header">Select a City</div>
+          <div class="city-option selected" onclick="setCity('All', '📍 All Cities')"><span class="city-emoji">📍</span>
+            All Cities</div>
+          <div class="city-option" onclick="setCity('Hyderabad', '🏙️ Hyderabad')"><span class="city-emoji">🏙️</span>
+            Hyderabad</div>
+          <div class="city-option" onclick="setCity('Jaipur', '🏰 Jaipur')"><span class="city-emoji">🏰</span> Jaipur
+          </div>
+          <div class="city-option" onclick="setCity('Goa', '🌊 Goa')"><span class="city-emoji">🌊</span> Goa</div>
+          <div class="city-option" onclick="setCity('Munnar', '🌿 Munnar')"><span class="city-emoji">🌿</span> Munnar
+          </div>
+          <div class="city-option" onclick="setCity('Vijayawada', '🎉 Vijayawada')"><span class="city-emoji">🎉</span>
+            Vijayawada</div>
+          <div class="city-option" onclick="setCity('Warangal', '🍽️ Warangal')"><span class="city-emoji">🍽️</span>
+            Warangal</div>
+          <div class="city-option" onclick="setCity('Mumbai', '🌆 Mumbai')"><span class="city-emoji">🌆</span> Mumbai
+          </div>
+          <div class="city-option" onclick="setCity('Delhi', '🏛️ Delhi')"><span class="city-emoji">🏛️</span> Delhi
+          </div>
+          <div class="city-option" onclick="setCity('Bangalore', '💻 Bangalore')"><span class="city-emoji">💻</span>
+            Bangalore</div>
+          <div class="city-option" onclick="setCity('Chennai', '🎭 Chennai')"><span class="city-emoji">🎭</span> Chennai
+          </div>
+        </div>
+      </div>
+
+      <!-- Search Input -->
+      <div class="search-box">
+        <span style="color:var(--primary); font-weight:bold;">🔍</span>
+        <input type="text" id="searchInput" placeholder="Search hotels, venues, photography, catering, or locations..."
+          oninput="renderListings()">
+      </div>
+    </div>
+
+    <!-- Multi-Category Filter Pills -->
+    <div class="category-bar">
+      <button class="category-chip" onclick="openAllCategoriesModal()" style="border-color:var(--primary); color:var(--dark-forest);">🌐 All Categories ▾</button>
+      <button class="category-chip active" id="chip-All" onclick="setCategory('All', this)">⚡ Explore All Deals</button>
+      <button class="category-chip" id="chip-Hotels" onclick="setCategory('Hotels', this)">🏨 Hotels</button>
+      <button class="category-chip" id="chip-Venues" onclick="setCategory('Venues', this)">🏰 Venues</button>
+      <button class="category-chip" id="chip-Flights" onclick="setCategory('Flights', this)">✈️ Flights</button>
+      <button class="category-chip" id="chip-Events" onclick="setCategory('Events', this)">🎟️ Events</button>
+      <button class="category-chip" id="chip-Gyms" onclick="setCategory('Gyms', this)">🏋️ Gyms</button>
+      <button class="category-chip" id="chip-Photography" onclick="setCategory('Photography', this)">📷 Photography</button>
+    </div>
+
+    <!-- All Categories Modal -->
+    <div id="allCategoriesModal" class="modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,0.7); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:20px;">
+      <div class="modal-card" style="max-width:800px; width:100%; background:white; border-radius:24px; padding:32px; box-shadow:0 24px 60px rgba(0,0,0,0.3);">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <h2 style="font-size:22px; font-weight:800; color:var(--dark-forest); margin-bottom:4px;">Browse Categories</h2>
+            <p style="font-size:13px; color:var(--text-muted);">Find great deals on cancelled bookings across all categories</p>
+          </div>
+          <span onclick="closeAllCategoriesModal()" style="cursor:pointer; font-size:24px; font-weight:bold; color:var(--text-muted); padding:4px 12px; background:#f1f5f9; border-radius:50%;">✕</span>
+        </div>
+        
+        <div class="cat-modal-grid">
+          <!-- Modals will be rendered via JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Category Header -->
+    <div class="section-title">
+      <span id="sectionTitle">Available Resale Listings Across Categories</span>
+      <span style="font-size:13px; color:var(--primary); font-weight:700;" id="countBadge">6 Deals Available</span>
+    </div>
+
+    <!-- Listings Grid -->
+    <div class="grid" id="listingsGrid"></div>
+
+    <!-- Load More -->
+    <div class="load-more-wrap">
+      <button class="load-more-btn" id="loadMoreBtn" onclick="loadMore()">⬇ Load More Deals</button>
+    </div>
+  </div>
+
+
+
+  <!-- Detail / 3-Party Modal -->
+  <div class="modal-overlay" id="detailModal">
+    <div class="modal-card" id="modalContent"></div>
+  </div>
+
+  <script>
+    const mockListings = [
+      {
+        id: 'in-001',
+        title: 'Cancelled Hotel Room – 2 Nights',
+        category: 'Hotels',
+        providerName: 'Jaipur Palace Hotel',
+        location: 'Jaipur, Rajasthan',
+        originalPrice: 8000,
+        resalePrice: 4800,
+        discount: 40,
+        depositLost: 4000,
+        eventDate: 'Aug 05, 2026',
+        deadline: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000), // 2d 6h
+        img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800',
+        verified: true, step: 1,
+        reason: 'Travel plans changed due to family emergency.'
+      },
+      {
+        id: 'in-002',
+        title: 'Cancelled Home Stay – 3 Nights',
+        category: 'Hotels',
+        providerName: 'Goa Breeze Home Stay',
+        location: 'Goa',
+        originalPrice: 6000,
+        resalePrice: 3900,
+        discount: 35,
+        depositLost: 3000,
+        eventDate: 'Aug 10, 2026',
+        deadline: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000 + 3 * 60 * 60 * 1000), // 4d 3h
+        img: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?w=800',
+        verified: true, step: 1,
+        reason: 'Visa rejection forced cancellation.'
+      },
+      {
+        id: 'in-003',
+        title: 'Cancelled Farm House – Weekend Stay',
+        category: 'Venues',
+        providerName: 'Green Valley Farm Stay',
+        location: 'Hyderabad, Telangana',
+        originalPrice: 12000,
+        resalePrice: 8400,
+        discount: 30,
+        depositLost: 6000,
+        eventDate: 'Aug 09, 2026',
+        deadline: new Date(Date.now() + 1 * 24 * 60 * 60 * 1000 + 14 * 60 * 60 * 1000), // 1d 14h
+        img: 'https://images.unsplash.com/photo-1500076656116-558758c991c1?w=800',
+        verified: true, step: 1,
+        reason: 'Event postponed due to rain forecast.'
+      },
+      {
+        id: 'in-004',
+        title: 'Cancelled Resort Booking – 4 Nights',
+        category: 'Hotels',
+        providerName: 'Munnar Hills Resort',
+        location: 'Munnar, Kerala',
+        originalPrice: 20000,
+        resalePrice: 12000,
+        discount: 40,
+        depositLost: 10000,
+        eventDate: 'Aug 15, 2026',
+        deadline: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000), // 5d 2h
+        img: 'https://images.unsplash.com/photo-1518684079-3c830dcef090?w=800',
+        verified: true, step: 1,
+        reason: 'Flight cancelled, trip scrapped.'
+      },
+      {
+        id: 'in-005',
+        title: 'Cancelled Marriage Hall – Full Day',
+        category: 'Venues',
+        providerName: 'Royal Grand Marriage Hall',
+        location: 'Vijayawada, Andhra Pradesh',
+        originalPrice: 150000,
+        resalePrice: 75000,
+        discount: 50,
+        depositLost: 80000,
+        eventDate: 'Aug 22, 2026',
+        deadline: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 8 * 60 * 60 * 1000), // 3d 8h
+        img: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=800',
+        verified: true, step: 2,
+        reason: 'Wedding date shifted to December.'
+      },
+      {
+        id: 'in-006',
+        title: 'Cancelled Birthday Decoration Service',
+        category: 'Events',
+        providerName: 'Dream Decors Studio',
+        location: 'Hyderabad, Telangana',
+        originalPrice: 15000,
+        resalePrice: 12000,
+        discount: 20,
+        depositLost: 8000,
+        eventDate: 'Aug 08, 2026',
+        deadline: new Date(Date.now() + 0 * 24 * 60 * 60 * 1000 + 18 * 60 * 60 * 1000), // 18h
+        img: 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=800',
+        verified: true, step: 1,
+        reason: 'Venue changed, decor package no longer needed.'
+      },
+      {
+        id: 'in-007',
+        title: 'Cancelled 100-Plate Food Catering',
+        category: 'Catering',
+        providerName: 'Spice Route Caterers',
+        location: 'Warangal, Telangana',
+        originalPrice: 50000,
+        resalePrice: 32500,
+        discount: 35,
+        depositLost: 25000,
+        eventDate: 'Aug 12, 2026',
+        deadline: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000 + 10 * 60 * 60 * 1000), // 6d 10h
+        img: 'https://images.unsplash.com/photo-1555244162-803834f70033?w=800',
+        verified: true, step: 1,
+        reason: 'Function cancelled, deposit non-refundable.'
+      },
+      {
+        id: 'in-008',
+        title: 'Cancelled 9-Month Gym Membership',
+        category: 'Gyms',
+        providerName: 'Iron Will Fitness Club',
+        location: 'Hyderabad, Telangana',
+        originalPrice: 18000,
+        resalePrice: 7200,
+        discount: 60,
+        depositLost: 18000,
+        eventDate: 'Oct 30, 2026',
+        deadline: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000 + 5 * 60 * 60 * 1000), // 7d 5h
+        img: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800',
+        verified: true, step: 1,
+        reason: 'Relocating to another city.'
+      },
+      {
+        id: 'in-009',
+        title: 'Cancelled Makeup & Bridal Styling – Aug 8',
+        category: 'Photography',
+        providerName: 'Glam Studio by Priya',
+        location: 'Hyderabad, Telangana',
+        originalPrice: 10000,
+        resalePrice: 5000,
+        discount: 50,
+        depositLost: 5000,
+        eventDate: 'Aug 08, 2026',
+        deadline: new Date(Date.now() + 0 * 24 * 60 * 60 * 1000 + 22 * 60 * 60 * 1000), // 22h
+        img: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800',
+        verified: true, step: 1,
+        reason: 'Wedding cancelled last minute.'
+      },
+
+      // ── 30 NEW LISTINGS ──────────────────────────────────────────────────
+      {
+        id: 'in-010', title: 'Cancelled Rooftop Pool Party Package', category: 'Venues',
+        providerName: 'Sky Lounge Events', location: 'Mumbai, Maharashtra',
+        originalPrice: 40000, resalePrice: 24000, discount: 40, depositLost: 20000,
+        eventDate: 'Aug 14, 2026', deadline: new Date(Date.now() + 3 * 86400000 + 5 * 3600000),
+        img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800', verified: true, step: 1,
+        reason: 'Sponsor pulled out at last minute.'
+      },
+
+      {
+        id: 'in-011', title: 'Cancelled Mehendi & Sangeet Night Decor', category: 'Events',
+        providerName: 'Aarav Celebrations', location: 'Delhi, NCR',
+        originalPrice: 35000, resalePrice: 21000, discount: 40, depositLost: 18000,
+        eventDate: 'Aug 11, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 9 * 3600000),
+        img: 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?w=800', verified: true, step: 1,
+        reason: 'Event merged into single-day function.'
+      },
+
+      {
+        id: 'in-012', title: 'Cancelled Ooty Hill Station Hotel – 3 Nights', category: 'Hotels',
+        providerName: 'Blue Mountain Retreat', location: 'Ooty, Tamil Nadu',
+        originalPrice: 14000, resalePrice: 9100, discount: 35, depositLost: 7000,
+        eventDate: 'Aug 18, 2026', deadline: new Date(Date.now() + 6 * 86400000 + 2 * 3600000),
+        img: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', verified: true, step: 1,
+        reason: 'Health issue prevented travel.'
+      },
+
+      {
+        id: 'in-013', title: 'Cancelled 200-Plate Wedding Catering', category: 'Catering',
+        providerName: 'Shree Caterers & Co.', location: 'Pune, Maharashtra',
+        originalPrice: 90000, resalePrice: 58500, discount: 35, depositLost: 45000,
+        eventDate: 'Aug 20, 2026', deadline: new Date(Date.now() + 4 * 86400000 + 11 * 3600000),
+        img: 'https://images.unsplash.com/photo-1555244162-803834f70033?w=800', verified: true, step: 1,
+        reason: 'Guest count drastically reduced.'
+      },
+
+      {
+        id: 'in-014', title: 'Cancelled Pre-Wedding Photography Session', category: 'Photography',
+        providerName: 'Capture Moments Studio', location: 'Agra, Uttar Pradesh',
+        originalPrice: 22000, resalePrice: 11000, discount: 50, depositLost: 11000,
+        eventDate: 'Aug 08, 2026', deadline: new Date(Date.now() + 0 * 86400000 + 16 * 3600000),
+        img: 'https://images.unsplash.com/photo-1537633552985-df8429e8048b?w=800', verified: true, step: 1,
+        reason: 'Couple rescheduled to winter.'
+      },
+
+      {
+        id: 'in-015', title: 'Cancelled Annual Yoga & Meditation Retreat', category: 'Gyms',
+        providerName: 'Ananda Wellness Centre', location: 'Rishikesh, Uttarakhand',
+        originalPrice: 25000, resalePrice: 12500, discount: 50, depositLost: 15000,
+        eventDate: 'Sep 01, 2026', deadline: new Date(Date.now() + 8 * 86400000 + 3 * 3600000),
+        img: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=800', verified: true, step: 1,
+        reason: 'Trainer relocated abroad.'
+      },
+
+      {
+        id: 'in-016', title: 'Cancelled Banquet Hall – Corporate Event', category: 'Venues',
+        providerName: 'The Grand Presidency', location: 'Chennai, Tamil Nadu',
+        originalPrice: 80000, resalePrice: 48000, discount: 40, depositLost: 40000,
+        eventDate: 'Aug 25, 2026', deadline: new Date(Date.now() + 5 * 86400000 + 7 * 3600000),
+        img: 'https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?w=800', verified: true, step: 1,
+        reason: 'Company meeting moved online.'
+      },
+
+      {
+        id: 'in-017', title: 'Cancelled Classical Dance Performance Tickets (4)', category: 'Events',
+        providerName: 'Kalakshetra Foundation', location: 'Chennai, Tamil Nadu',
+        originalPrice: 6000, resalePrice: 3600, discount: 40, depositLost: 3000,
+        eventDate: 'Aug 09, 2026', deadline: new Date(Date.now() + 0 * 86400000 + 20 * 3600000),
+        img: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800', verified: true, step: 1,
+        reason: 'Out-of-station trip clashes with event.'
+      },
+
+      {
+        id: 'in-018', title: 'Cancelled Luxury Spa Day Package (2 Persons)', category: 'Spa & Wellness',
+        providerName: 'Elemis Spa by Marriott', location: 'Bangalore, Karnataka',
+        originalPrice: 12000, resalePrice: 7200, discount: 40, depositLost: 6000,
+        eventDate: 'Aug 16, 2026', deadline: new Date(Date.now() + 2 * 86400000 + 14 * 3600000),
+        img: 'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?w=800', verified: true, step: 1,
+        reason: 'Anniversary date changed.'
+      },
+
+      {
+        id: 'in-019', title: 'Cancelled Taxi Airport Transfer + Sightseeing', category: 'Transport',
+        providerName: 'GoIndia Cabs', location: 'Jaipur, Rajasthan',
+        originalPrice: 4500, resalePrice: 2700, discount: 40, depositLost: 2000,
+        eventDate: 'Aug 07, 2026', deadline: new Date(Date.now() + 0 * 86400000 + 12 * 3600000),
+        img: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=800', verified: true, step: 1,
+        reason: 'Flight cancelled, trip aborted.'
+      },
+
+      {
+        id: 'in-020', title: 'Cancelled DJ Night + Sound System – 5 Hrs', category: 'Events',
+        providerName: 'Bass Nation DJs', location: 'Hyderabad, Telangana',
+        originalPrice: 28000, resalePrice: 16800, discount: 40, depositLost: 14000,
+        eventDate: 'Aug 13, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 18 * 3600000),
+        img: 'https://images.unsplash.com/photo-1511578314322-379afb476865?w=800', verified: true, step: 1,
+        reason: 'Venue switched to outdoor; DJ slot not needed.'
+      },
+
+      {
+        id: 'in-021', title: 'Cancelled Cooking Class – Italian Cuisine (8 Seats)', category: 'Classes',
+        providerName: 'Chef Marco Kitchen Studio', location: 'Bangalore, Karnataka',
+        originalPrice: 9600, resalePrice: 5760, discount: 40, depositLost: 4800,
+        eventDate: 'Aug 10, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 6 * 3600000),
+        img: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=800', verified: true, step: 1,
+        reason: 'Participant group cancelled plans.'
+      },
+
+      {
+        id: 'in-022', title: 'Cancelled Houseboat Stay – Alleppey Backwaters', category: 'Hotels',
+        providerName: 'Kerala Dream Houseboats', location: 'Alleppey, Kerala',
+        originalPrice: 18000, resalePrice: 11700, discount: 35, depositLost: 9000,
+        eventDate: 'Aug 22, 2026', deadline: new Date(Date.now() + 7 * 86400000 + 9 * 3600000),
+        img: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=800', verified: true, step: 1,
+        reason: 'Friend group unable to coordinate dates.'
+      },
+
+      {
+        id: 'in-023', title: 'Cancelled Couple Photoshoot – Bioluminescence Beach', category: 'Photography',
+        providerName: 'Shimmer Lens Studio', location: 'Goa',
+        originalPrice: 15000, resalePrice: 9000, discount: 40, depositLost: 7500,
+        eventDate: 'Aug 17, 2026', deadline: new Date(Date.now() + 3 * 86400000 + 20 * 3600000),
+        img: 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=800', verified: true, step: 1,
+        reason: 'Couple postponed honeymoon trip.'
+      },
+
+      {
+        id: 'in-024', title: 'Cancelled IPL Afterparty Venue – Full Hall', category: 'Venues',
+        providerName: 'Powerplay Events Pvt.', location: 'Mumbai, Maharashtra',
+        originalPrice: 120000, resalePrice: 72000, discount: 40, depositLost: 60000,
+        eventDate: 'Aug 19, 2026', deadline: new Date(Date.now() + 4 * 86400000 + 2 * 3600000),
+        img: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?w=800', verified: true, step: 2,
+        reason: 'Event organiser shut down operations.'
+      },
+
+      {
+        id: 'in-025', title: 'Cancelled Carnatic Music Concert – 3 Passes', category: 'Concerts',
+        providerName: 'Thyagaraja Sabha Trust', location: 'Chennai, Tamil Nadu',
+        originalPrice: 4500, resalePrice: 2700, discount: 40, depositLost: 2200,
+        eventDate: 'Aug 12, 2026', deadline: new Date(Date.now() + 2 * 86400000 + 8 * 3600000),
+        img: 'https://images.unsplash.com/photo-1508614589041-895b88991e3e?w=800', verified: true, step: 1,
+        reason: 'Family function conflict.'
+      },
+
+      {
+        id: 'in-026', title: 'Cancelled Zumba + Dance Fitness 6-Month Pass', category: 'Gyms',
+        providerName: 'RhythmFit Studio', location: 'Pune, Maharashtra',
+        originalPrice: 10800, resalePrice: 5400, discount: 50, depositLost: 10800,
+        eventDate: 'Oct 01, 2026', deadline: new Date(Date.now() + 9 * 86400000 + 1 * 3600000),
+        img: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800', verified: true, step: 1,
+        reason: 'Moving city for job transfer.'
+      },
+
+      {
+        id: 'in-027', title: 'Cancelled Cycling Tour – Coorg Coffee Estates', category: 'Sports',
+        providerName: 'Pedal Trek Adventures', location: 'Coorg, Karnataka',
+        originalPrice: 8000, resalePrice: 4800, discount: 40, depositLost: 4000,
+        eventDate: 'Aug 23, 2026', deadline: new Date(Date.now() + 5 * 86400000 + 15 * 3600000),
+        img: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800', verified: true, step: 1,
+        reason: 'Participant fractured ankle.'
+      },
+
+      {
+        id: 'in-028', title: 'Cancelled Rajasthan Heritage Train Tour Package', category: 'Travel Packages',
+        providerName: 'Royal Rajasthan Holidays', location: 'Jodhpur, Rajasthan',
+        originalPrice: 55000, resalePrice: 35750, discount: 35, depositLost: 27500,
+        eventDate: 'Sep 05, 2026', deadline: new Date(Date.now() + 10 * 86400000 + 4 * 3600000),
+        img: 'https://images.unsplash.com/photo-1502784444187-359ac186c5bb?w=800', verified: true, step: 1,
+        reason: 'Client family emergency forced cancellation.'
+      },
+
+      {
+        id: 'in-029', title: 'Cancelled Bridal Hair & Makeup – Morning Slot', category: 'Spa & Wellness',
+        providerName: 'Luxe Looks Salon', location: 'Vijayawada, Andhra Pradesh',
+        originalPrice: 8000, resalePrice: 4800, discount: 40, depositLost: 4000,
+        eventDate: 'Aug 08, 2026', deadline: new Date(Date.now() + 0 * 86400000 + 10 * 3600000),
+        img: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=800', verified: true, step: 1,
+        reason: 'Wedding shifted; no longer needs morning slot.'
+      },
+
+      {
+        id: 'in-030', title: 'Cancelled Paragliding Session – Bir Billing', category: 'Sports',
+        providerName: 'Sky Wings Adventure', location: 'Bir, Himachal Pradesh',
+        originalPrice: 3500, resalePrice: 2100, discount: 40, depositLost: 1750,
+        eventDate: 'Aug 24, 2026', deadline: new Date(Date.now() + 6 * 86400000 + 18 * 3600000),
+        img: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800', verified: true, step: 1,
+        reason: 'Weather window missed, next slot too far.'
+      },
+
+      {
+        id: 'in-031', title: 'Cancelled Indoor Cricket Academy – 3-Month Batch', category: 'Sports',
+        providerName: 'RCB Cricket Academy', location: 'Bangalore, Karnataka',
+        originalPrice: 21000, resalePrice: 13650, discount: 35, depositLost: 10500,
+        eventDate: 'Sep 15, 2026', deadline: new Date(Date.now() + 7 * 86400000 + 11 * 3600000),
+        img: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=800', verified: true, step: 1,
+        reason: 'Student got placed out of city.'
+      },
+
+      {
+        id: 'in-032', title: 'Cancelled Photography Drone Shoot – Corporate', category: 'Photography',
+        providerName: 'AirFrame Media Works', location: 'Hyderabad, Telangana',
+        originalPrice: 30000, resalePrice: 18000, discount: 40, depositLost: 15000,
+        eventDate: 'Aug 15, 2026', deadline: new Date(Date.now() + 2 * 86400000 + 16 * 3600000),
+        img: 'https://images.unsplash.com/photo-1508614589041-895b88991e3e?w=800', verified: true, step: 1,
+        reason: 'Project shelved; budget cut.'
+      },
+
+      {
+        id: 'in-033', title: 'Cancelled 5-Star Dinner Reservation for 10', category: 'Catering',
+        providerName: 'ITC Grand Kakatiya', location: 'Hyderabad, Telangana',
+        originalPrice: 25000, resalePrice: 16250, discount: 35, depositLost: 12500,
+        eventDate: 'Aug 09, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 3 * 3600000),
+        img: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?w=800', verified: true, step: 1,
+        reason: 'Office celebration postponed.'
+      },
+
+      {
+        id: 'in-034', title: 'Cancelled Dandiya Night Event – 50 Passes', category: 'Events',
+        providerName: 'Navratri Utsav Club', location: 'Ahmedabad, Gujarat',
+        originalPrice: 20000, resalePrice: 10000, discount: 50, depositLost: 12000,
+        eventDate: 'Oct 02, 2026', deadline: new Date(Date.now() + 11 * 86400000 + 8 * 3600000),
+        img: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=800', verified: true, step: 1,
+        reason: 'Society event cancelled due to permissions.'
+      },
+
+      {
+        id: 'in-035', title: 'Cancelled Eco-Cabin Forest Stay – 2 Nights', category: 'Hotels',
+        providerName: 'Aranya Forest Retreats', location: 'Coorg, Karnataka',
+        originalPrice: 11000, resalePrice: 7150, discount: 35, depositLost: 5500,
+        eventDate: 'Aug 21, 2026', deadline: new Date(Date.now() + 4 * 86400000 + 19 * 3600000),
+        img: 'https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?w=800', verified: true, step: 1,
+        reason: 'Work deadline extended; trip postponed.'
+      },
+
+      {
+        id: 'in-036', title: 'Cancelled Online Photography Masterclass – 8 Seats', category: 'Classes',
+        providerName: 'Pixel Perfect Academy', location: 'Bangalore, Karnataka',
+        originalPrice: 6400, resalePrice: 4160, discount: 35, depositLost: 3200,
+        eventDate: 'Aug 10, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 7 * 3600000),
+        img: 'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=800', verified: true, step: 1,
+        reason: 'Instructor unavailable due to personal reason.'
+      },
+
+      {
+        id: 'in-037', title: 'Cancelled Open-Air Concert – Fusion Band Night', category: 'Concerts',
+        providerName: 'Strings & Beats Collective', location: 'Pune, Maharashtra',
+        originalPrice: 7500, resalePrice: 4500, discount: 40, depositLost: 3750,
+        eventDate: 'Aug 16, 2026', deadline: new Date(Date.now() + 2 * 86400000 + 22 * 3600000),
+        img: 'https://images.unsplash.com/photo-1511578314322-379afb476865?w=800', verified: true, step: 1,
+        reason: 'Venue double-booked.'
+      },
+
+      {
+        id: 'in-038', title: 'Cancelled Ladakh Road-Trip Package – 7 Days', category: 'Travel Packages',
+        providerName: 'Mountain Moto Trails', location: 'Leh, Ladakh',
+        originalPrice: 70000, resalePrice: 42000, discount: 40, depositLost: 35000,
+        eventDate: 'Sep 10, 2026', deadline: new Date(Date.now() + 9 * 86400000 + 14 * 3600000),
+        img: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800', verified: true, step: 1,
+        reason: 'Bike permit denied.'
+      },
+
+      {
+        id: 'in-039', title: 'Cancelled Tent House & Stage Setup', category: 'Venues',
+        providerName: 'Sri Balaji Tent Decorators', location: 'Warangal, Telangana',
+        originalPrice: 45000, resalePrice: 27000, discount: 40, depositLost: 22000,
+        eventDate: 'Aug 13, 2026', deadline: new Date(Date.now() + 1 * 86400000 + 22 * 3600000),
+        img: 'https://images.unsplash.com/photo-1500076656116-558758c991c1?w=800', verified: true, step: 1,
+        reason: 'Function cancelled, deposit forfeited.'
+      }
+    ];
+
+    let currentCategory = 'All';
+    let currentCity = 'All';
+    let currentRole = 'buyer';
+    const PAGE_SIZE = 9;
+    let visibleCount = PAGE_SIZE;
+
+    const cityKeywords = {
+      'Hyderabad': ['hyderabad'],
+      'Jaipur': ['jaipur', 'jodhpur'],
+      'Goa': ['goa'],
+      'Munnar': ['munnar'],
+      'Vijayawada': ['vijayawada'],
+      'Warangal': ['warangal'],
+      'Mumbai': ['mumbai', 'maharashtra'],
+      'Delhi': ['delhi', 'ncr'],
+      'Bangalore': ['bangalore', 'karnataka', 'coorg'],
+      'Chennai': ['chennai', 'tamil nadu', 'ooty'],
+      'Pune': ['pune'],
+      'Ahmedabad': ['ahmedabad', 'gujarat'],
+      'Rishikesh': ['rishikesh', 'uttarakhand'],
+      'Agra': ['agra', 'uttar pradesh'],
+      'Kerala': ['alleppey', 'kerala'],
+      'Himachal': ['bir', 'himachal'],
+      'Ladakh': ['leh', 'ladakh']
+    };
+
+    function matchesCity(listing, city) {
+      if (city === 'All') return true;
+      const loc = listing.location.toLowerCase();
+      const kws = cityKeywords[city] || [city.toLowerCase()];
+      return kws.some(k => loc.includes(k));
+    }
+
+    function getFiltered() {
+      const search = document.getElementById('searchInput').value.toLowerCase();
+      return mockListings.filter(l => {
+        const matchesCat = currentCategory === 'All' || l.category === currentCategory;
+        const matchesCityF = matchesCity(l, currentCity);
+        const matchesSearch = !search || l.title.toLowerCase().includes(search) || l.location.toLowerCase().includes(search);
+        return matchesCat && matchesCityF && matchesSearch;
+      });
+    }
+
+    function fmtCountdown(deadline) {
+      const diff = deadline - Date.now();
+      if (diff <= 0) return '⏰ Expired';
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      if (d > 0) return `${d}d ${h}h ${m}m left`;
+      if (h > 0) return `${h}h ${m}m ${s}s left`;
+      return `${m}m ${s}s left`;
+    }
+
+    function renderListings() {
+      const grid = document.getElementById('listingsGrid');
+      const filtered = getFiltered();
+      const toShow = filtered.slice(0, visibleCount);
+
+      document.getElementById('countBadge').innerText = `${filtered.length} Deals Available`;
+
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+      if (visibleCount >= filtered.length) {
+        loadMoreBtn.disabled = true;
+        loadMoreBtn.textContent = '✓ All Deals Shown';
+      } else {
+        loadMoreBtn.disabled = false;
+        loadMoreBtn.innerHTML = `⬇ Load More Deals (${filtered.length - visibleCount} more)`;
+      }
+
+      grid.innerHTML = toShow.map(l => `
+        <div class="card" onclick="window.open('detail.html?id=${l.id}', '_blank')" style="cursor:pointer;">
+          <div class="card-img-wrap">
+            <img src="${l.img}" class="card-img" alt="${l.title}">
+            <div class="discount-badge">-${l.discount}% OFF</div>
+            <div class="verified-badge">✓ Verified</div>
+          </div>
+          <div class="card-body">
+            <div class="card-category">${l.category}</div>
+            <div class="card-title">${l.title}</div>
+            <div class="card-meta">📍 ${l.location}</div>
+            <div class="card-meta">📅 <b>${l.eventDate}</b></div>
+            <div class="price-row">
+              <div>
+                <div class="orig-price">₹${l.originalPrice.toLocaleString('en-IN')}</div>
+                <div class="resale-price">₹${l.resalePrice.toLocaleString('en-IN')}</div>
+              </div>
+              <div class="deposit-lost-tag">Save ₹${(l.originalPrice - l.resalePrice).toLocaleString('en-IN')}</div>
+            </div>
+            <div class="countdown-strip" id="cd-${l.id}">
+              <span class="fire">🔥</span>
+              <span class="timer-val">${l.deadline ? fmtCountdown(l.deadline) : '📅 ' + l.eventDate}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      startCountdowns();
+    }
+
+    let countdownInterval = null;
+    function startCountdowns() {
+      if (countdownInterval) clearInterval(countdownInterval);
+      countdownInterval = setInterval(() => {
+        mockListings.forEach(l => {
+          if (!l.deadline) return;
+          const el = document.getElementById('cd-' + l.id);
+          if (el) el.querySelector('.timer-val').textContent = fmtCountdown(l.deadline);
+        });
+      }, 1000);
+    }
+
+    function loadMore() {
+      visibleCount += PAGE_SIZE;
+      renderListings();
+      // smooth scroll to newly loaded cards
+      const grid = document.getElementById('listingsGrid');
+      grid.lastElementChild && grid.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function toggleCityDropdown() {
+      const pill = document.getElementById('cityPill');
+      const dropdown = document.getElementById('cityDropdown');
+      pill.classList.toggle('open');
+      dropdown.classList.toggle('open');
+    }
+
+    function setCity(city, label) {
+      currentCity = city;
+      visibleCount = PAGE_SIZE;
+      // Update pill label
+      document.getElementById('cityPillLabel').textContent = label.replace(/^\S+\s/, '').trim();
+      // Update pill to show pin + new label
+      const pillEl = document.getElementById('cityPill');
+      pillEl.querySelector('#cityPillLabel').textContent = label;
+      // Mark selected option
+      document.querySelectorAll('.city-option').forEach(o => {
+        o.classList.toggle('selected', o.textContent.trim() === label.trim());
+      });
+      // Close dropdown
+      document.getElementById('cityPill').classList.remove('open');
+      document.getElementById('cityDropdown').classList.remove('open');
+      renderListings();
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function (e) {
+      const wrap = document.getElementById('cityPillWrap');
+      if (!wrap.contains(e.target)) {
+        document.getElementById('cityPill').classList.remove('open');
+        document.getElementById('cityDropdown').classList.remove('open');
+      }
+    });
+
+    const allCategoriesList = [
+      { id: 'Hotels', icon: '🏨', name: 'Hotels & Resorts' },
+      { id: 'Venues', icon: '🏰', name: 'Banquet & Marriage Halls' },
+      { id: 'Flights', icon: '✈️', name: 'Flight Tickets' },
+      { id: 'Catering', icon: '🍽️', name: 'Food Catering' },
+      { id: 'Events', icon: '🎟️', name: 'Events & Tickets' },
+      { id: 'Photography', icon: '📷', name: 'Photography & Makeup' },
+      { id: 'Co-working', icon: '🏢', name: 'Co-working Spaces' },
+      { id: 'Exhibitions', icon: '⛺', name: 'Exhibition & Market Stalls' },
+      { id: 'Gyms', icon: '🏋️', name: 'Gym Memberships' },
+      { id: 'Spa & Wellness', icon: '🧖', name: 'Spa & Wellness' },
+      { id: 'Travel Packages', icon: '🧳', name: 'Travel Packages' },
+      { id: 'Concerts', icon: '🎵', name: 'Concerts & Shows' },
+      { id: 'Coaching', icon: '🎓', name: 'Coaching & Institutes' },
+      { id: 'Adventure', icon: '🧗', name: 'Adventure & Treks' },
+      { id: 'Car Rentals', icon: '🚘', name: 'Luxury Car Rentals' },
+      { id: 'Sports', icon: '⚽', name: 'Sports & Activities' },
+      { id: 'Daycare', icon: '🧸', name: 'Pre-Schools & Daycare' },
+      { id: 'Transport', icon: '🚕', name: 'Transport & Cabs' }
+    ];
+
+    function initCategoriesModal() {
+      const grid = document.querySelector('.cat-modal-grid');
+      if(grid) {
+        grid.innerHTML = allCategoriesList.map(c => `
+          <div class="cat-modal-item" onclick="setCategory('${c.id}', null)">
+            <div class="cat-modal-icon">${c.icon}</div>
+            <div class="cat-modal-name">${c.name}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function openAllCategoriesModal() {
+      document.getElementById('allCategoriesModal').style.display = 'flex';
+    }
+
+    function closeAllCategoriesModal() {
+      document.getElementById('allCategoriesModal').style.display = 'none';
+    }
+
+    // Close Modal when clicking outside the box
+    document.getElementById('allCategoriesModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        closeAllCategoriesModal();
+      }
+    });
+
+    function setCategory(cat, btn) {
+      currentCategory = cat;
+      visibleCount = PAGE_SIZE;
+      
+      // Close modal if open
+      closeAllCategoriesModal();
+
+      // Deactivate all main chips
+      document.querySelectorAll('.category-chip').forEach(b => {
+        b.classList.remove('active');
+        if(b.id === `chip-${cat}`) {
+          b.classList.add('active');
+        }
+      });
+      
+      // If a category was chosen from modal that isn't a quick chip, activate "Explore All Deals" (All) chip or create a dynamic one? 
+      // For simplicity, we just won't have any quick chip active if they picked something outside the main tabs.
+      renderListings();
+    }
+
+    function filterListings() {
+      visibleCount = PAGE_SIZE;
+      renderListings();
+    }
+
+    function switchRole(role) {
+      currentRole = role;
+      alert(`Switched perspective to: ${role.toUpperCase()}`);
+    }
+
+    function openDetail(id) {
+      const item = mockListings.find(l => l.id === id);
+      const modal = document.getElementById('detailModal');
+      const content = document.getElementById('modalContent');
+
+      content.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <h2>${item.title}</h2>
+          <button onclick="closeModal()" style="border:none; background:none; font-size:24px; cursor:pointer;">✕</button>
+        </div>
+        <img src="${item.img}" style="width:100%; height:220px; object-fit:cover; border-radius:16px; margin-bottom:16px;">
+        
+        <div style="background:var(--bg-mint); padding:16px; border-radius:16px; margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+            <span>Original Price:</span> <s>₹${item.originalPrice.toLocaleString('en-IN')}</s>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px; color:var(--badge-red);">
+            <span>Seller Deposit Lost:</span> <b>-₹${item.depositLost.toLocaleString('en-IN')}</b>
+          </div>
+          <hr style="margin:12px 0; border:none; border-top:1px solid var(--border-light)">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div>
+              <div style="font-weight:800; font-size:20px; color:var(--primary);">₹${item.resalePrice.toLocaleString('en-IN')}</div>
+              <div style="font-size:12px; color:var(--primary); font-weight:700;">You Save ₹${(item.originalPrice - item.resalePrice).toLocaleString('en-IN')} (${item.discount}% OFF)</div>
+            </div>
+            <span style="background:white; padding:6px 12px; border-radius:20px; font-weight:700; font-size:12px; color:var(--dark-forest);">📅 ${item.eventDate}</span>
+          </div>
+        </div>
+
+        <div style="font-weight:700; margin-bottom:8px;">3-Party Transfer Progress</div>
+        <div class="stepper">
+          <div class="step-item ${item.step >= 1 ? 'active' : ''}">1. Listed</div>
+          <div class="step-item ${item.step >= 2 ? 'active' : ''}">2. Buyer Claimed</div>
+          <div class="step-item ${item.step >= 3 ? 'active' : ''}">3. Host Verified</div>
+          <div class="step-item ${item.step >= 4 ? 'active' : ''}">4. Complete</div>
+        </div>
+
+        <div style="border:1px solid var(--border-light); border-radius:16px; padding:16px; margin-bottom:20px;">
+          <div style="font-weight:700; font-size:14px; margin-bottom:12px;">💬 3-Party Chat (Provider - Seller - Buyer)</div>
+          <div style="background:#F8FAFC; padding:10px; border-radius:10px; font-size:12px; margin-bottom:8px;">
+            <b>Host (${item.providerName}):</b> Official Verification: Booking #${item.id} is active and transferable upon guest request.
+          </div>
+          <div style="background:#F8FAFC; padding:10px; border-radius:10px; font-size:12px;">
+            <b>Seller:</b> Reselling due to schedule conflict. Deposit of ₹${item.depositLost.toLocaleString('en-IN')} is non-refundable.
+          </div>
+        </div>
+
+        <button class="btn-primary" onclick="claimSlot('${item.id}')">Buy / Claim Slot Now (₹${item.resalePrice.toLocaleString('en-IN')})</button>
+      `;
+
+      modal.style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('detailModal').style.display = 'none';
+    }
+
+    function claimSlot(id) {
+      alert('Success! Slot claimed. Funds are held in 3-party escrow until Provider verifies reservation.');
+      closeModal();
+    }
+
+    function openCreateModal() {
+      alert('Opening Seller Booking Upload Form...');
+    }
+
+    function openLoginModal() {
+      document.getElementById('loginModal').style.display = 'flex';
+    }
+
+    function closeLoginModal() {
+      document.getElementById('loginModal').style.display = 'none';
+    }
+
+    function switchAuthTab(tab) {
+      if (tab === 'login') {
+        document.getElementById('authFormLogin').style.display = 'block';
+        document.getElementById('authFormSignup').style.display = 'none';
+        document.getElementById('authTabLogin').style.background = '#0F9D58';
+        document.getElementById('authTabLogin').style.color = 'white';
+        document.getElementById('authTabSignup').style.background = 'transparent';
+        document.getElementById('authTabSignup').style.color = '#64748B';
+      } else {
+        document.getElementById('authFormLogin').style.display = 'none';
+        document.getElementById('authFormSignup').style.display = 'block';
+        document.getElementById('authTabSignup').style.background = '#0F9D58';
+        document.getElementById('authTabSignup').style.color = 'white';
+        document.getElementById('authTabLogin').style.background = 'transparent';
+        document.getElementById('authTabLogin').style.color = '#64748B';
+      }
+    }
+
+    function getSavedUser() {
+      try {
+        const raw = localStorage.getItem('resalehub_user');
+        return raw ? JSON.parse(raw) : null;
+      } catch(e) { return null; }
+    }
+
+    function saveUserSession(userObj) {
+      localStorage.setItem('resalehub_user', JSON.stringify(userObj));
+      updateAuthUI();
+    }
+
+    function logoutUser() {
+      localStorage.removeItem('resalehub_user');
+      updateAuthUI();
+      alert('🔒 Logged out successfully.');
+    }
+
+    function updateAuthUI() {
+      const user = getSavedUser();
+      const authNavArea = document.getElementById('authNavArea');
+      if (!authNavArea) return;
+
+      if (user) {
+        const nameStr = user.name || user.email.split('@')[0];
+
+        authNavArea.innerHTML = `
+          <div style="display:flex; align-items:center; gap:8px; background:var(--bg-mint); padding:4px 12px; border-radius:20px; border:1.5px solid var(--primary);">
+            <span style="font-size:13px; font-weight:800; color:var(--dark-forest); display:flex; align-items:center; gap:4px;">
+              👤 ${nameStr}
+            </span>
+            <button onclick="logoutUser()" style="background:none; border:none; color:var(--badge-red); font-weight:800; cursor:pointer; font-size:11px; margin-left:4px;">Logout</button>
+          </div>`;
+      } else {
+        authNavArea.innerHTML = `
+          <button onclick="openLoginModal()"
+            style="background:var(--primary); color:white; border:none; padding:8px 18px; border-radius:20px; font-weight:700; cursor:pointer; font-size:13px; display:flex; align-items:center; gap:6px;">🔑
+            Log In / Sign Up</button>`;
+      }
+    }
+
+    function quickLogin() {
+      const userObj = { email: 'ramesh@resalehub.in', name: 'Ramesh Kumar' };
+      saveUserSession(userObj);
+      closeLoginModal();
+      alert(`✅ Welcome back, ${userObj.name}! Logged into your account.`);
+    }
+
+    function submitOlxLogin() {
+      const email = document.getElementById('olxLoginInput').value.trim() || 'user@resalehub.in';
+      const userObj = { email, name: email.split('@')[0] };
+      saveUserSession(userObj);
+      closeLoginModal();
+      alert(`✅ Logged in successfully!`);
+    }
+
+    function submitOlxSignup() {
+      const name = document.getElementById('signupName').value.trim() || 'New User';
+      const email = document.getElementById('signupEmail').value.trim() || 'newuser@resalehub.in';
+      const userObj = { email, name };
+      saveUserSession(userObj);
+      closeLoginModal();
+      alert(`✅ Account created! Welcome ${name}.`);
+    }
+
+    // Initialize
+    updateAuthUI();
+    renderListings();
+  </script>
+
+  <!-- Login Modal -->
+  <div id="loginModal" class="modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(6,78,59,0.85); backdrop-filter:blur(6px); align-items:center; justify-content:center;">
+    <div class="modal-card" style="max-width:440px; width:92%; background:white; border-radius:24px; padding:30px; box-shadow:0 24px 60px rgba(0,0,0,0.3); text-align:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div style="background:#0F9D58; color:white; width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:800;">⇄</div>
+          <span style="font-size:18px; font-weight:800; color:var(--dark-forest);">ResaleHub</span>
+        </div>
+        <span onclick="closeLoginModal()" style="cursor:pointer; font-size:22px; font-weight:bold; color:var(--text-muted); padding:4px 10px; background:#f1f5f9; border-radius:50%;">✕</span>
+      </div>
+
+      <!-- Tabs: Login vs Sign Up -->
+      <div style="display:flex; gap:6px; background:#F1F5F9; padding:4px; border-radius:14px; margin-bottom:20px;">
+        <button id="authTabLogin" onclick="switchAuthTab('login')" style="flex:1; padding:10px; border:none; border-radius:10px; font-weight:800; font-size:14px; background:#0F9D58; color:white; cursor:pointer; transition:all 0.2s;">
+          🔑 Log In
+        </button>
+        <button id="authTabSignup" onclick="switchAuthTab('signup')" style="flex:1; padding:10px; border:none; border-radius:10px; font-weight:800; font-size:14px; background:transparent; color:#64748B; cursor:pointer; transition:all 0.2s;">
+          ✨ Sign Up
+        </button>
+      </div>
+
+      <!-- Login Form View -->
+      <div id="authFormLogin">
+        <div style="text-align:left; margin-bottom:14px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Mobile Number or Email Address:</label>
+          <input type="text" id="olxLoginInput" value="ramesh@resalehub.in" placeholder="+91 98765 43210 or email" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <div style="text-align:left; margin-bottom:18px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Password / OTP:</label>
+          <input type="password" id="olxPasswordInput" value="password123" placeholder="Password" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <button onclick="submitOlxLogin()" style="width:100%; padding:14px; border-radius:14px; border:none; background:linear-gradient(135deg,#0F9D58,#064E3B); color:white; font-size:15px; font-weight:800; cursor:pointer; margin-bottom:16px; box-shadow:0 4px 14px rgba(15,157,88,0.3);">
+          Log In to Account →
+        </button>
+      </div>
+
+      <!-- Sign Up Form View -->
+      <div id="authFormSignup" style="display:none;">
+        <div style="text-align:left; margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Full Name:</label>
+          <input type="text" id="signupName" placeholder="e.g. Ramesh Kumar" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <div style="text-align:left; margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Mobile Number:</label>
+          <input type="tel" id="signupPhone" placeholder="+91 98765 43210" maxlength="10" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <div style="text-align:left; margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Email Address:</label>
+          <input type="email" id="signupEmail" placeholder="name@example.com" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <div style="text-align:left; margin-bottom:18px;">
+          <label style="font-size:12px; font-weight:700; display:block; margin-bottom:4px;">Create Password:</label>
+          <input type="password" id="signupPassword" placeholder="Minimum 6 characters" style="width:100%; padding:12px 14px; border-radius:12px; border:1.5px solid var(--border-light); font-size:14px; outline:none;">
+        </div>
+
+        <button onclick="submitOlxSignup()" style="width:100%; padding:14px; border-radius:14px; border:none; background:linear-gradient(135deg,#0F9D58,#064E3B); color:white; font-size:15px; font-weight:800; cursor:pointer; margin-bottom:16px; box-shadow:0 4px 14px rgba(15,157,88,0.3);">
+          Create Free Account →
+        </button>
+      </div>
+
+      <div style="display:flex; align-items:center; margin:16px 0; color:var(--text-muted); font-size:12px;">
+        <hr style="flex:1; border:none; border-top:1px solid var(--border-light);">
+        <span style="padding:0 10px;">OR 1-CLICK QUICK DEMO</span>
+        <hr style="flex:1; border:none; border-top:1px solid var(--border-light);">
+      </div>
+
+      <!-- Quick Demo Login Button -->
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button onclick="quickLogin()" style="width:100%; background:#F0FDF4; border:1.5px solid #bbf7d0; padding:12px; border-radius:12px; font-size:14px; font-weight:700; color:#064E3B; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
+          <span>👤</span> Continue as Demo User (Ramesh Kumar)
+        </button>
+      </div>
+
+      <p style="font-size:11px; color:var(--text-muted); margin-top:18px; line-height:1.4;">By continuing, you agree to ResaleHub's <a href="javascript:void(0)" onclick="closeLoginModal(); openInfoModal('terms');" style="color:var(--primary);">Terms of Use</a> and <a href="javascript:void(0)" onclick="closeLoginModal(); openInfoModal('privacy');" style="color:var(--primary);">Privacy Policy</a>.</p>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════════════════════════
+       FOOTER — Indian Marketplace Style
+  ══════════════════════════════════════════════════════════════ -->
+  <footer style="background:#0F172A; color:#CBD5E1; font-family:'Plus Jakarta Sans',sans-serif; margin-top:60px;">
+
+    <!-- Main footer grid -->
+    <div style="max-width:1200px; margin:0 auto; padding:48px 32px 32px; display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:36px;">
+
+      <!-- Brand column -->
+      <div>
+        <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+          <div style="background:#0F9D58; color:white; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:800;">⇄</div>
+          <div style="font-size:18px; font-weight:800; color:white;">ResaleHub</div>
+        </div>
+        <p style="font-size:13px; line-height:1.7; color:#94A3B8; margin-bottom:16px;">India's first 3-party verified marketplace for reselling cancelled hotel, venue & event bookings safely.</p>
+        <div style="display:flex; gap:10px;">
+          <a href="javascript:void(0)" onclick="openInfoModal('community_forum')" style="background:#1e293b; color:#CBD5E1; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:16px;">f</a>
+          <a href="javascript:void(0)" onclick="openInfoModal('community_forum')" style="background:#1e293b; color:#CBD5E1; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:16px;">in</a>
+          <a href="javascript:void(0)" onclick="openInfoModal('community_forum')" style="background:#1e293b; color:#CBD5E1; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:14px;">𝕏</a>
+          <a href="javascript:void(0)" onclick="openInfoModal('community_forum')" style="background:#1e293b; color:#CBD5E1; width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; text-decoration:none; font-size:14px;">▶</a>
+        </div>
+      </div>
+
+      <!-- Categories -->
+      <div>
+        <div style="font-size:13px; font-weight:800; color:white; margin-bottom:14px; text-transform:uppercase; letter-spacing:0.5px;">Categories</div>
+        <ul style="list-style:none; display:flex; flex-direction:column; gap:8px;">
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Hotels')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🏨 Hotels &amp; Resorts</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Venues')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🏛️ Banquet &amp; Marriage Halls</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Events')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🎉 Events &amp; Celebrations</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Catering')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🍽️ Catering Services</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Photography')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📸 Photography &amp; Videography</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Gyms')" style="color:#94A3B8; text-decoration:none; font-size:13px;">💪 Gym Memberships</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Spa & Wellness')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🌿 Spa &amp; Wellness</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCategoryFromFooter('Travel Packages')" style="color:#94A3B8; text-decoration:none; font-size:13px;">✈️ Travel Packages</a></li>
+        </ul>
+      </div>
+
+      <!-- Popular Cities -->
+      <div>
+        <div style="font-size:13px; font-weight:800; color:white; margin-bottom:14px; text-transform:uppercase; letter-spacing:0.5px;">Popular Cities</div>
+        <ul style="list-style:none; display:flex; flex-direction:column; gap:8px;">
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Hyderabad')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Hyderabad</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Bangalore')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Bangalore</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Mumbai')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Mumbai</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Delhi')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Delhi NCR</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Chennai')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Chennai</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Pune')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Pune</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Jaipur')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Jaipur</a></li>
+          <li><a href="javascript:void(0)" onclick="filterCityFromFooter('Goa')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📍 Goa</a></li>
+        </ul>
+      </div>
+
+      <!-- Help & Support -->
+      <div>
+        <div style="font-size:13px; font-weight:800; color:white; margin-bottom:14px; text-transform:uppercase; letter-spacing:0.5px;">Help &amp; Support</div>
+        <ul style="list-style:none; display:flex; flex-direction:column; gap:8px;">
+          <li><a href="javascript:void(0)" onclick="openInfoModal('how_it_works')" style="color:#94A3B8; text-decoration:none; font-size:13px;">❓ How It Works</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('safety_tips')" style="color:#94A3B8; text-decoration:none; font-size:13px;">🛡️ Safety Tips</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('posting_guidelines')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📋 Posting Guidelines</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('pricing_fees')" style="color:#94A3B8; text-decoration:none; font-size:13px;">💸 Pricing &amp; Fees</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('contact_support')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📞 Contact Support</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('report_problem')" style="color:#94A3B8; text-decoration:none; font-size:13px;">📝 Report a Problem</a></li>
+          <li><a href="javascript:void(0)" onclick="openInfoModal('community_forum')" style="color:#94A3B8; text-decoration:none; font-size:13px;">💬 Community Forum</a></li>
+        </ul>
+      </div>
+
+      <!-- App Download -->
+      <div>
+        <div style="font-size:13px; font-weight:800; color:white; margin-bottom:14px; text-transform:uppercase; letter-spacing:0.5px;">Download Our App</div>
+        <p style="font-size:12px; color:#94A3B8; margin-bottom:14px; line-height:1.6;">Get real-time deal alerts &amp; chat on the go.</p>
+        <a href="javascript:void(0)" onclick="openInfoModal('download_app')" style="display:flex; align-items:center; gap:10px; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:10px 14px; text-decoration:none; margin-bottom:10px;">
+          <span style="font-size:22px;">🍎</span>
+          <div><div style="font-size:10px; color:#94A3B8;">Download on the</div><div style="font-size:13px; font-weight:700; color:white;">App Store</div></div>
+        </a>
+        <a href="javascript:void(0)" onclick="openInfoModal('download_app')" style="display:flex; align-items:center; gap:10px; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:10px 14px; text-decoration:none;">
+          <span style="font-size:22px;">▶</span>
+          <div><div style="font-size:10px; color:#94A3B8;">Get it on</div><div style="font-size:13px; font-weight:700; color:white;">Google Play</div></div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Trust badges row -->
+    <div style="border-top:1px solid #1e293b; max-width:1200px; margin:0 auto; padding:24px 32px; display:flex; gap:24px; flex-wrap:wrap; align-items:center;">
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748B;">
+        <span style="font-size:20px;">🔒</span> 256-bit SSL Encrypted
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748B;">
+        <span style="font-size:20px;">✅</span> RBI-Compliant Escrow
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748B;">
+        <span style="font-size:20px;">🏆</span> 10,000+ Verified Transfers
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748B;">
+        <span style="font-size:20px;">⭐</span> 4.8/5 User Rating
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; font-size:12px; color:#64748B;">
+        <span style="font-size:20px;">📱</span> UPI &amp; All Cards Accepted
+      </div>
+    </div>
+
+    <!-- Bottom bar -->
+    <div style="background:#0a0f1a; padding:18px 32px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div style="font-size:12px; color:#475569;">© 2026 ResaleHub Technologies Pvt. Ltd. · All rights reserved · Made with ❤️ in India 🇮🇳</div>
+      <div style="display:flex; gap:20px; flex-wrap:wrap;">
+        <a href="javascript:void(0)" onclick="openInfoModal('privacy')" style="font-size:12px; color:#475569; text-decoration:none;">Privacy Policy</a>
+        <a href="javascript:void(0)" onclick="openInfoModal('terms')" style="font-size:12px; color:#475569; text-decoration:none;">Terms of Use</a>
+        <a href="javascript:void(0)" onclick="openInfoModal('cookies')" style="font-size:12px; color:#475569; text-decoration:none;">Cookie Policy</a>
+        <a href="javascript:void(0)" onclick="openInfoModal('grievance')" style="font-size:12px; color:#475569; text-decoration:none;">Grievance Officer</a>
+        <a href="javascript:void(0)" onclick="openInfoModal('sitemap')" style="font-size:12px; color:#475569; text-decoration:none;">Sitemap</a>
+      </div>
+    </div>
+
+  </footer>
+
+  <!-- Generic Information Modal -->
+  <div id="infoModal" class="modal-overlay" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(6,78,59,0.85); backdrop-filter:blur(6px); align-items:center; justify-content:center;">
+    <div class="modal-card" style="max-width:650px; width:92%; max-height:85vh; overflow-y:auto; background:white; border-radius:24px; padding:32px; box-shadow:0 24px 60px rgba(0,0,0,0.3);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; border-bottom:1px solid var(--border-light); padding-bottom:14px;">
+        <h2 id="infoModalTitle" style="font-size:20px; font-weight:800; color:var(--dark-forest);">Info Title</h2>
+        <span onclick="closeInfoModal()" style="cursor:pointer; font-size:22px; font-weight:bold; color:var(--text-muted); padding:4px 10px; background:#f1f5f9; border-radius:50%;">✕</span>
+      </div>
+      <div id="infoModalBody" style="font-size:14px; line-height:1.7; color:var(--text-dark);">
+        <!-- Dynamic content -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function filterCategoryFromFooter(cat) {
+      currentCategory = cat;
+      visibleCount = PAGE_SIZE;
+      renderListings();
+      const target = document.querySelector('.city-search-row');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    function filterCityFromFooter(city) {
+      setCity(city, '📍 ' + city);
+      const target = document.querySelector('.city-search-row');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    function openInfoModal(type) {
+      const modal = document.getElementById('infoModal');
+      const title = document.getElementById('infoModalTitle');
+      const body = document.getElementById('infoModalBody');
+
+      const infoData = {
+        how_it_works: {
+          title: "❓ How ResaleHub Works",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:16px;">
+              <p>ResaleHub is India's pioneer <b>3-Party Booking Resale Marketplace</b>. We bring together Original Sellers, New Buyers, and Service Providers (Hotels, Venues, Caterers) to facilitate 100% legal & safe booking transfers.</p>
+              
+              <div style="background:#F0FDF4; border:1px solid #bbf7d0; border-radius:14px; padding:16px;">
+                <h4 style="color:#064E3B; font-size:15px; margin-bottom:8px;">Step 1: Seller Lists Cancelled Booking</h4>
+                <p style="font-size:13px; color:#475569;">Original buyers who cannot make their dates post their booking details along with original invoice proof and offered resale discount.</p>
+              </div>
+
+              <div style="background:#EFF6FF; border:1px solid #bfdbfe; border-radius:14px; padding:16px;">
+                <h4 style="color:#1e40af; font-size:15px; margin-bottom:8px;">Step 2: 3-Party Secure Deal Chat</h4>
+                <p style="font-size:13px; color:#475569;">Buyer connects directly with both the Seller and the Service Provider in a private 3-party chat room to verify booking authenticity.</p>
+              </div>
+
+              <div style="background:#FEF3C7; border:1px solid #fde68a; border-radius:14px; padding:16px;">
+                <h4 style="color:#92400e; font-size:15px; margin-bottom:8px;">Step 3: Provider Re-issues Booking & Transfer</h4>
+                <p style="font-size:13px; color:#475569;">Once payment is locked in RBI-compliant escrow, the Hotel/Venue issues an official updated booking confirmation directly under the new buyer's name.</p>
+              </div>
+            </div>`
+        },
+        safety_tips: {
+          title: "🛡️ Safety & Fraud Prevention Tips",
+          content: `
+            <ul style="display:flex; flex-direction:column; gap:12px; padding-left:20px;">
+              <li><b>Always Use 3-Party Chat:</b> Communicate exclusively inside ResaleHub's Secure Chat so the Host/Provider can officially verify the reservation.</li>
+              <li><b>Verify Booking ID:</b> Ask the Service Provider representative in the chat to confirm the original reservation status before transferring money.</li>
+              <li><b>Never Pay via Direct Personal UPI:</b> Avoid paying sellers directly to personal phone numbers outside our verified payment gateway or escrow system.</li>
+              <li><b>Check Cancellation Reason:</b> Review the seller's reason and requested documentation before finalizing the deal.</li>
+              <li><b>Keep Proof of Transfer:</b> Save a copy of the re-issued booking voucher provided by the Service Provider.</li>
+            </ul>`
+        },
+        posting_guidelines: {
+          title: "📋 Seller Posting Guidelines",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <p>Follow these rules to ensure your ad gets approved and sold quickly:</p>
+              <div style="background:#F8FAFC; padding:14px; border-radius:12px; border:1px solid #E2E8F0;">
+                <p>✅ <b>Genuine Bookings Only:</b> You must hold a valid, paid reservation for a hotel, venue, event, or service in India.</p>
+              </div>
+              <div style="background:#F8FAFC; padding:14px; border-radius:12px; border:1px solid #E2E8F0;">
+                <p>✅ <b>Accurate Pricing:</b> List the exact original price paid and a reasonable resale discount (suggested 20%-50% OFF).</p>
+              </div>
+              <div style="background:#F8FAFC; padding:14px; border-radius:12px; border:1px solid #E2E8F0;">
+                <p>✅ <b>Attach Proof:</b> Uploading booking invoices or confirmation screenshots drastically increases buyer trust.</p>
+              </div>
+              <div style="background:#FEF2F2; padding:14px; border-radius:12px; border:1px solid #fecaca; color:#991b1b;">
+                <p>❌ <b>Prohibited:</b> Fake listings, expired dates, or scalping above original market price will result in permanent account suspension.</p>
+              </div>
+            </div>`
+        },
+        pricing_fees: {
+          title: "💸 Pricing, Fees & Escrow Protection",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <div style="display:flex; justify-content:space-between; padding:12px; background:#F0FDF4; border-radius:12px;">
+                <span><b>Ad Posting Fee:</b></span>
+                <span style="color:#0F9D58; font-weight:800;">FREE (₹0)</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; padding:12px; background:#F0FDF4; border-radius:12px;">
+                <span><b>Seller Commission:</b></span>
+                <span style="color:#0F9D58; font-weight:800;">0% Commission</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; padding:12px; background:#F0FDF4; border-radius:12px;">
+                <span><b>Buyer Protection Fee:</b></span>
+                <span style="color:#0F9D58; font-weight:800;">Included in Escrow</span>
+              </div>
+              <p style="margin-top:10px;">Our <b>RBI-Compliant Escrow System</b> ensures that funds are held securely until the Service Provider officially transfers the reservation name to the new buyer.</p>
+            </div>`
+        },
+        contact_support: {
+          title: "📞 Contact Support & Customer Care",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:14px;">
+              <p>Our dedicated Indian support team is available 7 days a week (9:00 AM – 9:00 PM IST).</p>
+              <div style="background:#F8FAFC; padding:16px; border-radius:14px; border:1px solid #E2E8F0;">
+                <p>📞 <b>Toll-Free Helpline:</b> 1800-123-RESALE (737253)</p>
+                <p style="margin-top:6px;">✉️ <b>Support Email:</b> support@resalehub.in</p>
+                <p style="margin-top:6px;">💬 <b>Live WhatsApp Chat:</b> +91 98765 43210</p>
+                <p style="margin-top:6px;">🏢 <b>Headquarters:</b> Hitec City, Hyderabad, Telangana 500081</p>
+              </div>
+            </div>`
+        },
+        report_problem: {
+          title: "📝 Report a Listing or Issue",
+          content: `
+            <form onsubmit="event.preventDefault(); alert('Thank you! Your report has been submitted to our moderation team.'); closeInfoModal();" style="display:flex; flex-direction:column; gap:12px;">
+              <label style="font-size:12px; font-weight:700;">Listing / Ad ID or URL:</label>
+              <input type="text" placeholder="e.g. in-001 or URL" style="padding:10px; border-radius:8px; border:1px solid #cbd5e1;" required>
+              <label style="font-size:12px; font-weight:700;">Issue Category:</label>
+              <select style="padding:10px; border-radius:8px; border:1px solid #cbd5e1;">
+                <option>Fraudulent or Fake Listing</option>
+                <option>Incorrect Date / Price Details</option>
+                <option>Service Provider Denied Transfer</option>
+                <option>Spam / Misleading Content</option>
+                <option>Other Issue</option>
+              </select>
+              <label style="font-size:12px; font-weight:700;">Description of Issue:</label>
+              <textarea rows="3" placeholder="Provide details..." style="padding:10px; border-radius:8px; border:1px solid #cbd5e1;" required></textarea>
+              <button type="submit" style="background:#0F9D58; color:white; border:none; padding:12px; border-radius:10px; font-weight:800; cursor:pointer;">Submit Report</button>
+            </form>`
+        },
+        community_forum: {
+          title: "💬 ResaleHub Community & Discussions",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <p>Join over 50,000+ Indian travellers, event planners & hotel deal hunters discussing resale tips and upcoming cancellations!</p>
+              <div style="background:#F0FDF4; padding:14px; border-radius:12px; border:1px solid #bbf7d0;">
+                <h5 style="color:#064E3B;">🔥 Popular Discussion: How to get hotel providers to agree to name transfers easily?</h5>
+                <p style="font-size:12px; color:#64748B; margin-top:4px;">142 replies · Last active 10 mins ago</p>
+              </div>
+              <div style="background:#F0FDF4; padding:14px; border-radius:12px; border:1px solid #bbf7d0;">
+                <h5 style="color:#064E3B;">📍 Best cities for last-minute resort discounts in August 2026</h5>
+                <p style="font-size:12px; color:#64748B; margin-top:4px;">89 replies · Last active 1 hour ago</p>
+              </div>
+            </div>`
+        },
+        download_app: {
+          title: "📱 Download ResaleHub Mobile App",
+          content: `
+            <div style="text-align:center; padding:10px 0;">
+              <div style="font-size:48px; margin-bottom:10px;">📱⚡</div>
+              <h3 style="font-size:18px; font-weight:800; margin-bottom:8px;">Get Instant Push Notifications for Hot Deals</h3>
+              <p style="font-size:13px; color:#64748B; margin-bottom:20px;">Never miss a 50%+ discount on hotel rooms or marriage halls in your city!</p>
+              
+              <div style="display:flex; justify-content:center; gap:16px; flex-wrap:wrap;">
+                <button onclick="alert('App Store link sent to your mobile device!'); closeInfoModal();" style="background:#1e293b; color:white; border:none; padding:12px 24px; border-radius:14px; font-size:14px; font-weight:700; cursor:pointer;">🍎 iOS App Store</button>
+                <button onclick="alert('Google Play Store link sent to your mobile device!'); closeInfoModal();" style="background:#1e293b; color:white; border:none; padding:12px 24px; border-radius:14px; font-size:14px; font-weight:700; cursor:pointer;">▶ Android APK / Play Store</button>
+              </div>
+            </div>`
+        },
+        privacy: {
+          title: "🔒 Privacy Policy",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:10px; font-size:13px;">
+              <p><b>1. Information Collection:</b> ResaleHub collects account details, phone numbers, and booking proof documents solely for transaction verification and 3-party chat authorization.</p>
+              <p><b>2. Data Protection:</b> All chat records and uploaded invoices are encrypted using 256-bit SSL encryption standards compliant with Indian Digital Personal Data Protection (DPDP) Act 2023.</p>
+              <p><b>3. Third-Party Sharing:</b> We do not sell your personal phone numbers or financial details to third-party marketers.</p>
+            </div>`
+        },
+        terms: {
+          title: "📜 Terms of Use & Marketplace Agreement",
+          content: `
+            <div style="display:flex; flex-direction:column; gap:10px; font-size:13px;">
+              <p><b>1. Marketplace Facilitator Role:</b> ResaleHub acts as an online communication and escrow platform connecting original buyers, new buyers, and service providers.</p>
+              <p><b>2. Host Verification:</b> All name transfers must be formally acknowledged by the hotel, venue, or service vendor within the 3-Party Chat.</p>
+              <p><b>3. Escrow Terms:</b> Funds remain secured in escrow until booking confirmation re-issuance is verified.</p>
+            </div>`
+        },
+        cookies: {
+          title: "🍪 Cookie Policy",
+          content: `
+            <p>ResaleHub uses essential session cookies to keep you logged in, save your city & category filter preferences, and maintain active 3-Party Chat connections. You can disable non-essential analytics cookies anytime in your browser settings.</p>`
+        },
+        grievance: {
+          title: "⚖️ Grievance Officer Contact",
+          content: `
+            <div style="background:#F8FAFC; padding:16px; border-radius:14px; border:1px solid #E2E8F0;">
+              <p><b>Grievance Officer:</b> Mr. Rajesh Kumar</p>
+              <p style="margin-top:6px;"><b>Designation:</b> Nodal Officer – Consumer Protection & Cyber Compliance</p>
+              <p style="margin-top:6px;"><b>Email:</b> grievance@resalehub.in</p>
+              <p style="margin-top:6px;"><b>Address:</b> ResaleHub Technologies, Tech Park Phase 2, Hitec City, Hyderabad, Telangana 500081</p>
+              <p style="margin-top:6px; font-size:12px; color:#64748B;">Turnaround Time: Acknowledgement within 24 hours; Resolution within 15 days as mandated under Indian IT (Intermediary Guidelines) Rules.</p>
+            </div>`
+        },
+        sitemap: {
+          title: "🗺️ ResaleHub Sitemap",
+          content: `
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+              <div>
+                <h4 style="font-size:14px; margin-bottom:8px;">Main Pages</h4>
+                <ul style="list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13px; color:#0F9D58;">
+                  <li><a href="index.html">🏠 Home / Available Deals</a></li>
+                  <li><a href="create-ad.html">✚ Post Free Ad</a></li>
+                  <li><a href="chats.html">💬 My Chats</a></li>
+                </ul>
+              </div>
+              <div>
+                <h4 style="font-size:14px; margin-bottom:8px;">Categories</h4>
+                <ul style="list-style:none; display:flex; flex-direction:column; gap:6px; font-size:13px; color:#0F9D58;">
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Hotels', null);">Hotels & Resorts</a></li>
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Venues', null);">Banquet & Marriage Halls</a></li>
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Flights', null);">Flight Tickets</a></li>
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Events', null);">Events & Celebrations</a></li>
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Photography', null);">Photography & Makeup</a></li>
+                  <li><a href="javascript:void(0)" onclick="closeInfoModal(); setCategory('Gyms', null);">Gym Memberships</a></li>
+                </ul>
+              </div>
+            </div>`
+        }
+      };
+
+      const item = infoData[type] || { title: "Information", content: "<p>Details coming soon!</p>" };
+      title.innerHTML = item.title;
+      body.innerHTML = item.content;
+      modal.style.display = 'flex';
+    }
+
+    function closeInfoModal() {
+      document.getElementById('infoModal').style.display = 'none';
+    }
+
+    // Initialize Categories Modal on Load
+    initCategoriesModal();
+  </script>
