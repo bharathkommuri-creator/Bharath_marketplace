@@ -10,7 +10,7 @@ import 'widgets/how_it_works_banner.dart';
 import 'widgets/listing_card.dart';
 
 class MarketplaceFeedScreen extends StatefulWidget {
-  const MarketplaceFeedScreen({Key? key}) : super(key: key);
+  const MarketplaceFeedScreen({super.key});
 
   @override
   State<MarketplaceFeedScreen> createState() => _MarketplaceFeedScreenState();
@@ -89,8 +89,8 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                 color: Colors.red.shade600,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Row(
-                children: const [
+              child: const Row(
+                children: [
                   Icon(Icons.logout_rounded, size: 16, color: Colors.white),
                   SizedBox(width: 6),
                   Text(
@@ -159,11 +159,11 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
 
           // High Savings Horizontal Highlight Section (Encouraging browsing)
           if (highSavingsListings.isNotEmpty && marketplace.selectedCategory == 'All') ...[
-            SliverToBoxAdapter(
+            const SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                 child: Row(
-                  children: const [
+                  children: [
                     Icon(Icons.bolt_rounded, color: Colors.orange, size: 20),
                     SizedBox(width: 6),
                     Text(

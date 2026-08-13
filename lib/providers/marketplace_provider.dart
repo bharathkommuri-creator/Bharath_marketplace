@@ -6,15 +6,6 @@ import '../models/resale_listing.dart';
 
 const _uuid = Uuid();
 
-/// Allowed image hosts for listing photos (CDN / known safe hosts only).
-const _allowedImageHosts = <String>{
-  'images.unsplash.com',
-  'upload.wikimedia.org',
-  'images.pexels.com',
-  'cdn.pixabay.com',
-  'plus.unsplash.com',
-};
-
 /// Page size for feed pagination — keeps initial loads fast at scale.
 const _pageSize = 20;
 

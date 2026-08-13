@@ -97,26 +97,28 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          'ResaleHub',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.darkForest,
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'ResaleHub',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.darkForest,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '3-Party Booking Resale Marketplace',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textMuted,
-                            fontWeight: FontWeight.w600,
+                          Text(
+                            '3-Party Booking Resale Marketplace',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -146,7 +148,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             child: Center(
                               child: Text(
-                                '🔑 Log In',
+                                'Log In',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
@@ -174,7 +176,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             child: Center(
                               child: Text(
-                                '✨ Sign Up',
+                                'Sign Up',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w800,
@@ -471,8 +473,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       : _signupNameController.text,
                   role: UserRole.buyer,
                 );
-                if (!signedUp && mounted)
+                if (!signedUp && mounted) {
                   _showAuthError(authProvider.lastError);
+                }
               },
               child: const Text(
                 'Create Free Account →',

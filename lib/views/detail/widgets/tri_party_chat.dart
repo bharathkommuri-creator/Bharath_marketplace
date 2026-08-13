@@ -18,7 +18,7 @@ import '../../../theme/app_theme.dart';
 class TriPartyChat extends StatefulWidget {
   final ResaleListing listing;
 
-  const TriPartyChat({Key? key, required this.listing}) : super(key: key);
+  const TriPartyChat({super.key, required this.listing});
 
   @override
   State<TriPartyChat> createState() => _TriPartyChatState();
@@ -109,8 +109,8 @@ class _TriPartyChatState extends State<TriPartyChat> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: const [
+              const Row(
+                children: [
                   Icon(Icons.forum_outlined, color: AppTheme.primaryGreen, size: 20),
                   SizedBox(width: 8),
                   Text(
@@ -129,9 +129,9 @@ class _TriPartyChatState extends State<TriPartyChat> {
                   color: AppTheme.lightMintBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: const [
+                  children: [
                     Icon(Icons.circle, color: AppTheme.primaryGreen, size: 8),
                     SizedBox(width: 4),
                     Text(
@@ -256,8 +256,8 @@ class _TriPartyChatState extends State<TriPartyChat> {
           // Supabase status hint
           if (true) ...[
             const SizedBox(height: 8),
-            Row(
-              children: const [
+            const Row(
+              children: [
                 Icon(Icons.cloud_done_outlined, size: 12, color: AppTheme.textMuted),
                 SizedBox(width: 4),
                 Text(

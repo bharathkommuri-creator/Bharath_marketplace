@@ -4,7 +4,7 @@ import '../../../providers/marketplace_provider.dart';
 import '../../../theme/app_theme.dart';
 
 class CategorySelector extends StatelessWidget {
-  const CategorySelector({Key? key}) : super(key: key);
+  const CategorySelector({super.key});
 
   static IconData _getCategoryIcon(String category) {
     switch (category) {

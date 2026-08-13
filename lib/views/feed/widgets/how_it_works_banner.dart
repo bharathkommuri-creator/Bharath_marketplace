@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_theme.dart';
 
 class HowItWorksBanner extends StatelessWidget {
-  const HowItWorksBanner({Key? key}) : super(key: key);
+  const HowItWorksBanner({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -17,8 +17,8 @@ class HowItWorksBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.diversity_3_rounded, color: AppTheme.primaryGreen, size: 20),
               SizedBox(width: 8),
               Text(

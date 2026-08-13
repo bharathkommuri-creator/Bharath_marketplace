@@ -5,7 +5,7 @@ import '../../../theme/app_theme.dart';
 class TriPartyStatusStepper extends StatelessWidget {
   final TransferStep currentStep;
 
-  const TriPartyStatusStepper({Key? key, required this.currentStep}) : super(key: key);
+  const TriPartyStatusStepper({super.key, required this.currentStep});
 
   int get _stepIndex {
     switch (currentStep) {
@@ -39,8 +39,8 @@ class TriPartyStatusStepper extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: const [
+          const Row(
+            children: [
               Icon(Icons.alt_route_rounded, color: AppTheme.primaryGreen, size: 20),
               SizedBox(width: 8),
               Text(

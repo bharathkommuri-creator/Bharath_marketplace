@@ -1,5 +1,10 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:resale_marketplace/models/booking.dart';
+import 'package:resale_marketplace/models/profile.dart';
+import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
+import 'package:resale_marketplace/providers/transfer_provider.dart';
+import 'package:resale_marketplace/services/mock_data_service.dart';
 
 void main() {
   group('TC-LIST: MarketplaceProvider Unit Tests', () {
@@ -91,6 +96,146 @@ void main() {
         ),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('TC-TRANSFER: TransferProvider Unit Tests', () {
+    late TransferProvider transferProvider;
+    late ResaleListing testListing;
+    late Profile testBuyer;
+    late Profile testSeller;
+    late Profile testProvider;
+
+    setUp(() {
+      transferProvider = TransferProvider();
+
+      final booking = Booking(
+        id: 'b-test-1',
+        title: 'Test Resort Stay',
+        category: 'Hotels',
+        providerId: 'provider-1',
+        providerName: 'Grand Resort',
+        originalBuyerId: 'seller-1',
+        originalPrice: 1000,
+        depositPaid: 500,
+        eventDate: DateTime.now().add(const Duration(days: 20)),
+        location: 'Goa, India',
+        imageUrl: '',
+        isVerified: true,
+      );
+
+      testListing = ResaleListing(
+        id: 'l-test-1',
+        booking: booking,
+        sellerId: 'seller-1',
+        sellerName: 'David Seller',
+        resalePrice: 600,
+        discountPercentage: 40,
+        cancellationReason: 'Plans changed',
+        status: ListingStatus.active,
+        createdAt: DateTime.now(),
+      );
+
+      testBuyer = Profile(
+        id: 'buyer-1',
+        email: 'buyer@test.com',
+        fullName: 'Alice Buyer',
+        role: UserRole.buyer,
+      );
+
+      testSeller = Profile(
+        id: 'seller-1',
+        email: 'seller@test.com',
+        fullName: 'David Seller',
+        role: UserRole.seller,
+      );
+
+      testProvider = Profile(
+        id: 'provider-1',
+        email: 'host@resort.com',
+        fullName: 'Grand Resort Host',
+        role: UserRole.serviceProvider,
+      );
+    });
+
+    test('TC-TRANS-001: Initial step is listed', () {
+      expect(transferProvider.getStep(testListing), equals(TransferStep.listed));
+    });
+
+    test('TC-TRANS-002: Buyer claims slot successfully', () {
+      transferProvider.claimSlot(testListing, testBuyer);
+      expect(transferProvider.getStep(testListing), equals(TransferStep.claimed));
+    });
+
+    test('TC-TRANS-003: Seller cannot claim own listing', () {
+      expect(
+        () => transferProvider.claimSlot(testListing, testSeller),
+        throwsA(isA<UnimplementedError>()),
+      );
+    });
+
+    test('TC-TRANS-004: Full 3-party transfer workflow', () {
+      // Step 1: Claim
+      transferProvider.claimSlot(testListing, testBuyer);
+      expect(transferProvider.getStep(testListing), equals(TransferStep.claimed));
+
+      // Step 2: Provider Approve
+      transferProvider.providerApprove(testListing, testProvider);
+      expect(transferProvider.getStep(testListing), equals(TransferStep.providerVerified));
+
+      // Step 3: Complete Transfer
+      transferProvider.completeTransfer(testListing, testSeller);
+      expect(transferProvider.getStep(testListing), equals(TransferStep.completed));
+    });
+
+    test('TC-TRANS-005: Unauthorized provider cannot approve', () {
+      transferProvider.claimSlot(testListing, testBuyer);
+      final wrongProvider = Profile(
+        id: 'provider-wrong',
+        email: 'fake@fake.com',
+        fullName: 'Fake Provider',
+        role: UserRole.serviceProvider,
+      );
+      expect(
+        () => transferProvider.providerApprove(testListing, wrongProvider),
+        throwsA(isA<UnimplementedError>()),
+      );
+    });
+
+    test('TC-TRANS-006: Unauthorized seller cannot complete transfer', () {
+      transferProvider.claimSlot(testListing, testBuyer);
+      transferProvider.providerApprove(testListing, testProvider);
+      final wrongSeller = Profile(
+        id: 'seller-wrong',
+        email: 'wrong@seller.com',
+        fullName: 'Wrong Seller',
+        role: UserRole.seller,
+      );
+      expect(
+        () => transferProvider.completeTransfer(testListing, wrongSeller),
+        throwsA(isA<UnimplementedError>()),
+      );
+    });
+  });
+
+  group('TC-DATA: MockDataService & Model Tests', () {
+    test('TC-DATA-001: Initial listings have valid discounts and pricing', () {
+      final listings = MockDataService.getInitialListings();
+      expect(listings, isNotEmpty);
+      for (final l in listings) {
+        expect(l.resalePrice, lessThan(l.booking.originalPrice));
+        expect(l.discountPercentage, greaterThan(0));
+        expect(l.buyerSavings, equals(l.booking.originalPrice - l.resalePrice));
+        expect(l.depositLost, equals(l.booking.depositPaid));
+      }
+    });
+
+    test('TC-DATA-002: Initial chat messages are populated', () {
+      final messages = MockDataService.getInitialChatMessages('b-101');
+      expect(messages.length, greaterThanOrEqualTo(3));
+      expect(messages.any((m) => m.senderRole == UserRole.seller), isTrue);
+      expect(messages.any((m) => m.senderRole == UserRole.serviceProvider), isTrue);
+      expect(messages.any((m) => m.senderRole == UserRole.buyer), isTrue);
     });
   });
 }

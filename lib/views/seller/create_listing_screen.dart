@@ -10,7 +10,7 @@ import '../../theme/app_theme.dart';
 import '../feed/marketplace_feed_screen.dart';
 
 class CreateListingScreen extends StatefulWidget {
-  const CreateListingScreen({Key? key}) : super(key: key);
+  const CreateListingScreen({super.key});
 
   @override
   State<CreateListingScreen> createState() => _CreateListingScreenState();
@@ -167,8 +167,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                   border:
                       Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                 ),
-                child: Row(
-                  children: const [
+                child: const Row(
+                  children: [
                     Icon(Icons.info_outline_rounded,
                         color: AppTheme.primaryGreen),
                     SizedBox(width: 10),
@@ -391,8 +391,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                           validator: (v) {
                             if (v == null || v.isEmpty) return 'Required';
                             final resell = double.tryParse(v);
-                            if (resell == null || resell <= 0)
+                            if (resell == null || resell <= 0) {
                               return 'Must be > 0';
+                            }
                             final orig = double.tryParse(
                                     _originalPriceController.text) ??
                                 0;
@@ -468,9 +469,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                           borderRadius: BorderRadius.circular(12),
                           child: Image.memory(_pickedImageBytes!, fit: BoxFit.cover, width: double.infinity),
                         )
-                      : Column(
+                      : const Column(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
+                          children: [
                             Icon(Icons.add_photo_alternate_outlined,
                                 size: 40, color: AppTheme.primaryGreen),
                             SizedBox(height: 8),

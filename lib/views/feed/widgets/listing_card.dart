@@ -7,7 +7,7 @@ import '../../detail/booking_detail_screen.dart';
 class ListingCard extends StatelessWidget {
   final ResaleListing listing;
 
-  const ListingCard({Key? key, required this.listing}) : super(key: key);
+  const ListingCard({super.key, required this.listing});
 
   @override
   Widget build(BuildContext context) {
@@ -109,8 +109,8 @@ class ListingCard extends StatelessWidget {
                         color: Colors.white.withOpacity(0.95),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Row(
-                        children: const [
+                      child: const Row(
+                        children: [
                           Icon(Icons.verified_rounded, color: AppTheme.primaryGreen, size: 12),
                           SizedBox(width: 3),
                           Text(

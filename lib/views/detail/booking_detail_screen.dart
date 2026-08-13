@@ -13,7 +13,7 @@ import 'widgets/tri_party_status_stepper.dart';
 class BookingDetailScreen extends StatelessWidget {
   final ResaleListing listing;
 
-  const BookingDetailScreen({Key? key, required this.listing}) : super(key: key);
+  const BookingDetailScreen({super.key, required this.listing});
 
   @override
   Widget build(BuildContext context) {
@@ -123,8 +123,8 @@ class BookingDetailScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6)],
                       ),
-                      child: Row(
-                        children: const [
+                      child: const Row(
+                        children: [
                           Icon(Icons.verified, color: AppTheme.primaryGreen, size: 16),
                           SizedBox(width: 4),
                           Text(
