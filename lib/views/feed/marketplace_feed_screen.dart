@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/category_selector.dart';
-
 import 'widgets/how_it_works_banner.dart';
 import 'widgets/listing_card.dart';
+import 'widgets/marketplace_footer.dart';
 
 class MarketplaceFeedScreen extends StatefulWidget {
   const MarketplaceFeedScreen({super.key});
@@ -18,220 +17,313 @@ class MarketplaceFeedScreen extends StatefulWidget {
 
 class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
   final TextEditingController _searchController = TextEditingController();
+  String _selectedCity = 'All Cities';
+
+  final List<String> _cities = const [
+    'All Cities',
+    'Hyderabad',
+    'Goa',
+    'Jaipur',
+    'Munnar',
+    'Vijayawada',
+    'Warangal',
+    'Bangalore',
+    'Mumbai',
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final marketplace = Provider.of<MarketplaceProvider>(context);
-    final filteredListings = marketplace.filteredListings;
-    final highSavingsListings = marketplace.highSavingsDeals;
+    final isDesktop = MediaQuery.of(context).size.width >= 768;
+    final screenWidth = MediaQuery.of(context).size.width;
+
+    var filteredListings = marketplace.filteredListings;
+    if (_selectedCity != 'All Cities') {
+      filteredListings = filteredListings
+          .where((l) =>
+              l.booking.location.toLowerCase().contains(_selectedCity.toLowerCase()))
+          .toList();
+    }
+
+    final double horizontalPadding = screenWidth > 1200 ? (screenWidth - 1200) / 2 : 16.0;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _searchController.clear();
-              marketplace.setSearchQuery('');
-              marketplace.selectCategory('All');
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppTheme.lightMintBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Image.asset(
-                    'assets/images/logo.png',
-                    width: 28,
-                    height: 28,
-                    fit: BoxFit.contain,
-                  ),
-
-                ),
-                const SizedBox(width: 10),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'ResaleHub',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.darkForest),
+      // On mobile, show a lightweight clean app bar
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppTheme.lightMintBg,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    Text(
-                      'Role: ${authProvider.currentRole.nameString}',
-                      style: const TextStyle(fontSize: 11, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600),
+                    child: Image.asset(
+                      'assets/images/logo.png',
+                      width: 26,
+                      height: 26,
+                      fit: BoxFit.contain,
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'ResaleHub',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.darkForest),
+                  ),
+                ],
+              ),
+              actions: [
+                InkWell(
+                  onTap: () => authProvider.logout(),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 14),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade600,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.logout_rounded, size: 14, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text('Logout', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-        ),
-
-        actions: [
-          // V-02 FIX: Replace 'Login Portal' with 'Logout' since auth is now enforced.
-          // AuthGate in main.dart will route back to AuthScreen on logout.
-          InkWell(
-            onTap: () {
-              authProvider.logout();
-              // No Navigator needed — AuthGate re-renders AuthScreen automatically.
-            },
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.red.shade600,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.logout_rounded, size: 16, color: Colors.white),
-                  SizedBox(width: 6),
-                  Text(
-                    'Logout',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-        ],
-      ),
       body: CustomScrollView(
         slivers: [
-          // Hero & Search Header
+          // Hero Banner: "Available Deals" (Exact match with Desktop Web Prototype)
           SliverToBoxAdapter(
-            child: Container(
-              color: AppTheme.cardWhite,
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Discover Resold Booking Slots',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textDark,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(horizontalPadding, isDesktop ? 20 : 12, horizontalPadding, 12),
+              child: Container(
+                padding: EdgeInsets.all(isDesktop ? 28 : 18),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF0F9D58), Color(0xFF064E3B)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F9D58).withOpacity(0.2),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Save 30% - 60% on non-refundable hotels, venues, photography & catering.',
-                    style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                  ),
-                  const SizedBox(height: 16),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Available Deals',
+                      style: TextStyle(
+                        fontSize: isDesktop ? 28 : 20,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Connect with Service Providers & Original Buyers to claim hotel, venue & event.',
+                      style: TextStyle(
+                        fontSize: isDesktop ? 14 : 12.5,
+                        color: Colors.white.withOpacity(0.9),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
 
-                  // Search Bar
-                  TextField(
-                    controller: _searchController,
-                    onChanged: (val) => marketplace.setSearchQuery(val),
-                    decoration: InputDecoration(
-                      hintText: 'Search hotels, venues, location, or provider...',
-                      prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.primaryGreen),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 18),
-                              onPressed: () {
-                                _searchController.clear();
-                                marketplace.setSearchQuery('');
-                              },
-                            )
-                          : null,
+                    // 3 Stat Pills (Glassmorphic)
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        _buildHeroStatPill('✓ 100% Host Verified'),
+                        _buildHeroStatPill('⚡ 3-Party Escrow Transfer'),
+                        _buildHeroStatPill('💰 ₹35,000 Avg. Saved'),
+                      ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
 
-          // 3-Party How it works banner
-          const SliverToBoxAdapter(
-            child: HowItWorksBanner(),
-          ),
-
-          // High Savings Horizontal Highlight Section (Encouraging browsing)
-          if (highSavingsListings.isNotEmpty && marketplace.selectedCategory == 'All') ...[
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          // City Selector + Search Bar Row
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6.0),
+              child: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppTheme.borderLight, width: 1.2),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.darkForest.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
                 child: Row(
                   children: [
-                    Icon(Icons.bolt_rounded, color: Colors.orange, size: 20),
-                    SizedBox(width: 6),
-                    Text(
-                      'Flash Deals: High Savings (>40% Off)',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textDark,
+                    // City Dropdown Pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: _selectedCity,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppTheme.textDark),
+                          items: _cities.map((city) {
+                            return DropdownMenuItem(
+                              value: city,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.location_on, size: 15, color: Colors.redAccent),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    city,
+                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (val) {
+                            if (val != null) setState(() => _selectedCity = val);
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 8),
+
+                    // Search Input Field
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (val) => marketplace.setSearchQuery(val),
+                        decoration: InputDecoration(
+                          hintText: 'Search hotels, venues, photography, catering, or locations...',
+                          hintStyle: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                          prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.primaryGreen, size: 20),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 16),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    marketplace.setSearchQuery('');
+                                  },
+                                )
+                              : null,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 265,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: highSavingsListings.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 14),
-                  itemBuilder: (context, index) {
-                    return SizedBox(
-                      width: 260,
-                      child: ListingCard(listing: highSavingsListings[index]),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-          ],
-
-          // Category Pill Filter Bar
-          const SliverToBoxAdapter(
-            child: CategorySelector(),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
-          // Feed Title
+          // Category Pills Selector
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-              child: Text(
-                'Recent Resale Listings (${filteredListings.length})',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
-                ),
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding > 16 ? horizontalPadding - 16 : 0, vertical: 6.0),
+              child: const CategorySelector(),
+            ),
+          ),
+
+          // How It Works Banner
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding > 16 ? horizontalPadding - 16 : 0),
+              child: const HowItWorksBanner(),
+            ),
+          ),
+
+          // Section Header: Available Resale Listings
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Available Resale Listings Across Categories',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textDark,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.lightMintBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      '${filteredListings.length} Deals Available',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryGreen,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
 
-          // Responsive Grid View of Listings
+          // Responsive Listing Grid (4 columns on Desktop, 2-3 on tablet/mobile)
           filteredListings.isEmpty
-              ? const SliverToBoxAdapter(
+              ? SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.all(40.0),
-                    child: Center(
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 40.0),
+                    child: const Center(
                       child: Column(
                         children: [
                           Icon(Icons.search_off_rounded, size: 48, color: AppTheme.textMuted),
                           SizedBox(height: 12),
                           Text(
-                            'No bookings found matching your search.',
-                            style: TextStyle(color: AppTheme.textMuted, fontSize: 14),
+                            'No resale bookings found matching your search.',
+                            style: TextStyle(color: AppTheme.textDark, fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Try clearing your category or city filters to see all available deals.',
+                            style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
                           ),
                         ],
                       ),
@@ -239,25 +331,59 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                   ),
                 )
               : SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6),
                   sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 260,
-                      mainAxisExtent: 265,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: screenWidth >= 1100
+                          ? 4
+                          : screenWidth >= 800
+                              ? 3
+                              : screenWidth >= 520
+                                  ? 2
+                                  : 1,
+                      mainAxisExtent: 330,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
                     ),
-
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => ListingCard(listing: filteredListings[index]),
                       childCount: filteredListings.length,
                     ),
                   ),
                 ),
-          const SliverToBoxAdapter(child: SizedBox(height: 80)),
+
+          // Sleek, Edge-to-Edge Dark Marketplace Footer (OLX / Airbnb inspired)
+          SliverToBoxAdapter(
+            child: MarketplaceFooter(
+              onCitySelected: (city) {
+                setState(() => _selectedCity = city);
+              },
+            ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _buildHeroStatPill(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withOpacity(0.25)),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
 }
+
 

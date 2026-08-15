@@ -463,14 +463,30 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               onPressed: () async {
                 final authProvider = context.read<AuthProvider>();
+
+                // --- Client-side validation ---
+                final name = _signupNameController.text.trim();
+                final email = _signupEmailController.text.trim();
+                final password = _signupPasswordController.text;
+
+                if (name.isEmpty) {
+                  _showAuthError('Please enter your full name.');
+                  return;
+                }
+                if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
+                  _showAuthError('Please enter a valid email address.');
+                  return;
+                }
+                if (password.length < 6) {
+                  _showAuthError('Password must be at least 6 characters.');
+                  return;
+                }
+                // --- End validation ---
+
                 final signedUp = await authProvider.signUp(
-                  email: _signupEmailController.text,
-                  password: _signupPasswordController.text,
-                  fullName: _signupNameController.text.isEmpty
-                      ? (_signupEmailController.text.contains('@')
-                          ? _signupEmailController.text.split('@')[0]
-                          : 'Ramesh Kumar')
-                      : _signupNameController.text,
+                  email: email,
+                  password: password,
+                  fullName: name.isNotEmpty ? name : email.split('@').first,
                   role: UserRole.buyer,
                 );
                 if (!signedUp && mounted) {

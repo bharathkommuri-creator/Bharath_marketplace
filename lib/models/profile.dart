@@ -43,6 +43,7 @@ class Profile {
   final UserRole role;
   final String? businessName;
   final String? avatarUrl;
+  final DateTime? createdAt;
 
   Profile({
     required this.id,
@@ -51,6 +52,7 @@ class Profile {
     required this.role,
     this.businessName,
     this.avatarUrl,
+    this.createdAt,
   });
 
   factory Profile.fromJson(Map<String, dynamic> json) {
@@ -61,6 +63,21 @@ class Profile {
       role: UserRoleExtension.fromString(json['role'] ?? 'buyer'),
       businessName: json['business_name'],
       avatarUrl: json['avatar_url'],
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'] as String)
+          : null,
+    );
+  }
+
+  Profile copyWith({String? avatarUrl}) {
+    return Profile(
+      id: id,
+      email: email,
+      fullName: fullName,
+      role: role,
+      businessName: businessName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      createdAt: createdAt,
     );
   }
 

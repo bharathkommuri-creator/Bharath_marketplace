@@ -30,6 +30,13 @@ class TransferProvider extends ChangeNotifier {
     return _listingTransferSteps[listing.id] ?? listing.transferStep;
   }
 
+  TransferStep getStepForListing(String listingId) {
+    return _listingTransferSteps[listingId] ?? TransferStep.listed;
+  }
+
+  void sellerComplete(ResaleListing listing, Profile seller) =>
+      completeTransfer(listing, seller);
+
   // ---------------------------------------------------------------------------
   // WRITE: sendMessage — optimistic update + Supabase persist
   // ---------------------------------------------------------------------------

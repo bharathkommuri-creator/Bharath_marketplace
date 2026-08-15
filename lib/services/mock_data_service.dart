@@ -157,6 +157,8 @@ class MockDataService {
         location: data['location'],
         imageUrl: data['img'],
         isVerified: true,
+        providerPhone: '+91 98765 43210',
+        description: 'Verified booking transfer for ${data['title']} at ${data['provider']}, located in ${data['location']}. Fully confirmed with the host and ready for name transfer via 3-party chat.',
       );
 
       return ResaleListing(

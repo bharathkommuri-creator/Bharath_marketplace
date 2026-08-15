@@ -1,26 +1,97 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 
-class ProfileAccountScreen extends StatelessWidget {
+class ProfileAccountScreen extends StatefulWidget {
   const ProfileAccountScreen({super.key});
+
+  @override
+  State<ProfileAccountScreen> createState() => _ProfileAccountScreenState();
+}
+
+class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
+
+  Future<void> _pickAndUploadAvatar(BuildContext context) async {
+    final auth = context.read<AuthProvider>();
+    final picker = ImagePicker();
+
+    XFile? picked;
+
+    if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
+      picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 800);
+    } else {
+      final source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (_) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Change Profile Photo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 16),
+              ListTile(
+                leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryGreen),
+                title: const Text('Take Photo'),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded, color: AppTheme.primaryGreen),
+                title: const Text('Choose from Gallery'),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (source == null) return;
+      picked = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 800);
+    }
+
+    if (picked == null) return;
+
+    final bytes = await picked.readAsBytes();
+    final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+    await auth.updateAvatar(bytes, ext);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile picture updated!'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final profile = auth.currentProfile;
+    final memberSince = profile?.createdAt;
+
+    final roleColor = auth.currentRole == UserRole.serviceProvider
+        ? const Color(0xFF2563EB)
+        : auth.currentRole == UserRole.seller
+            ? AppTheme.primaryGreen
+            : const Color(0xFF7C3AED);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0.5,
         title: Row(
           children: [
-            Image.asset('assets/images/logo.png', height: 28),
+            Image.asset('assets/images/logo.png', height: 26),
             const SizedBox(width: 10),
-            const Text(
-              'My Account',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
+            const Text('My Account', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppTheme.textDark)),
           ],
         ),
       ),
@@ -28,110 +99,224 @@ class ProfileAccountScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // Profile Card Header
+            // Profile Card with Avatar Upload
             Container(
-              padding: const EdgeInsets.all(20),
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppTheme.cardWhite,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.borderLight),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primaryGreen.withOpacity(0.06),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                gradient: LinearGradient(
+                  colors: [roleColor.withOpacity(0.08), Colors.white],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: roleColor.withOpacity(0.2)),
+                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 14, offset: const Offset(0, 4))],
               ),
-              child: Row(
+              child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: AppTheme.primaryGreen,
+                  // Avatar with upload button
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      Container(
+                        width: 90,
+                        height: 90,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: roleColor.withOpacity(0.4), width: 3),
+                        ),
+                        child: ClipOval(
+                          child: auth.isUploadingAvatar
+                              ? Container(
+                                  color: AppTheme.lightMintBg,
+                                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryGreen)),
+                                )
+                              : (profile?.avatarUrl != null && profile!.avatarUrl!.isNotEmpty
+                                  ? Image.network(profile.avatarUrl!, fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => _buildInitialsAvatar(profile.fullName, roleColor))
+                                  : _buildInitialsAvatar(profile?.fullName ?? 'U', roleColor)),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _pickAndUploadAvatar(context),
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryGreen,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6)],
+                          ),
+                          child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  Text(
+                    profile?.fullName ?? 'Demo User',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.textDark, letterSpacing: -0.3),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    profile?.email ?? 'user@resalehub.com',
+                    style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Role Badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: roleColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: roleColor.withOpacity(0.3)),
+                    ),
                     child: Text(
-                      profile?.fullName.substring(0, 1).toUpperCase() ?? 'U',
-                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                      'Role: ${auth.currentRole.nameString}',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: roleColor),
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          profile?.fullName ?? 'Demo User',
-                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textDark),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          profile?.email ?? 'user@resalehub.com',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppTheme.lightMintBg,
-                            borderRadius: BorderRadius.circular(20),
+
+                  // Member Since info
+                  if (memberSince != null) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.event_available_rounded, color: Color(0xFFD97706), size: 16),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Member Since', style: TextStyle(fontSize: 10, color: Color(0xFFB45309), fontWeight: FontWeight.w500)),
+                              Text(
+                                DateFormat('MMMM yyyy').format(memberSince),
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                              ),
+                            ],
                           ),
-                          child: Text(
-                            'Active Role: ${auth.currentRole.name.toUpperCase()}',
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                  ],
+
+                  const SizedBox(height: 12),
+
+                  // Change Photo text button
+                  TextButton.icon(
+                    icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                    label: Text(
+                      auth.isUploadingAvatar ? 'Uploading...' : 'Change Profile Photo',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    style: TextButton.styleFrom(foregroundColor: AppTheme.primaryGreen),
+                    onPressed: auth.isUploadingAvatar ? null : () => _pickAndUploadAvatar(context),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 24),
 
-            // Navigation Options
-            ListTile(
-              leading: const Icon(Icons.shield_outlined, color: AppTheme.primaryGreen),
-              title: const Text('Buyer Protection & Escrow Guarantee'),
-              subtitle: const Text('Funds held safely until provider re-issues booking name.'),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-              onTap: () {},
+            // Account Settings card
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  _buildSettingsTile(
+                    icon: Icons.shield_outlined,
+                    title: 'Buyer Protection & Escrow Guarantee',
+                    subtitle: 'Funds held safely until provider re-issues booking name.',
+                    onTap: () {},
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  _buildSettingsTile(
+                    icon: Icons.verified_outlined,
+                    title: 'Service Provider Verification',
+                    subtitle: 'Hotels, Venues & Photographers official verification badge.',
+                    onTap: () {},
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  _buildSettingsTile(
+                    icon: Icons.help_outline_rounded,
+                    title: 'Help & Support',
+                    subtitle: 'Frequently Asked Questions & 24/7 Dispute Resolution.',
+                    onTap: () {},
+                  ),
+                ],
+              ),
             ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.verified_outlined, color: AppTheme.primaryGreen),
-              title: const Text('Service Provider Verification'),
-              subtitle: const Text('Hotels, Venues & Photographers official verification badge.'),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-              onTap: () {},
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.help_outline_rounded, color: AppTheme.primaryGreen),
-              title: const Text('Help & Support'),
-              subtitle: const Text('Frequently Asked Questions & 24/7 Dispute Resolution'),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-              onTap: () {},
-            ),
-            const SizedBox(height: 30),
+            const SizedBox(height: 28),
 
             // Sign Out Button
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 50,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red.shade50,
                   foregroundColor: Colors.red.shade700,
                   elevation: 0,
                   side: BorderSide(color: Colors.red.shade200),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 icon: const Icon(Icons.logout_rounded, size: 18),
-                label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.bold)),
+                label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 onPressed: () => auth.logout(),
               ),
             ),
+            const SizedBox(height: 20),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildInitialsAvatar(String name, Color color) {
+    return Container(
+      color: color.withOpacity(0.12),
+      alignment: Alignment.center,
+      child: Text(
+        name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
+        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: color),
+      ),
+    );
+  }
+
+  Widget _buildSettingsTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppTheme.lightMintBg,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: AppTheme.primaryGreen, size: 20),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppTheme.textDark)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppTheme.textMuted),
+      onTap: onTap,
     );
   }
 }

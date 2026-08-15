@@ -20,6 +20,8 @@ class CategorySelector extends StatelessWidget {
         return Icons.fitness_center_rounded;
       case 'Events':
         return Icons.confirmation_number_rounded;
+      case 'Others':
+        return Icons.category_rounded;
       default:
         return Icons.grid_view_rounded;
     }

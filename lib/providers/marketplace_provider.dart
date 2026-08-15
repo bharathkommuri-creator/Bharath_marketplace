@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/booking.dart';
 import '../models/resale_listing.dart';
+import '../services/storage_service.dart';
 
 const _uuid = Uuid();
 
@@ -20,7 +21,7 @@ class MarketplaceProvider extends ChangeNotifier {
   String? _lastError;
 
   List<String> get categories =>
-      ['All', 'Hotels', 'Venues', 'Photography', 'Catering', 'Gyms', 'Events'];
+      ['All', 'Hotels', 'Venues', 'Photography', 'Catering', 'Gyms', 'Events', 'Others'];
 
   List<ResaleListing> get allListings => _listings;
   String get selectedCategory => _selectedCategory;
@@ -157,6 +158,8 @@ class MarketplaceProvider extends ChangeNotifier {
     required double resalePrice,
     required String providerName,
     required String cancellationReason,
+    String providerPhone = '',
+    String description = '',
     String imageUrl = '',
   }) async {
     _requireNonBlank(sellerId, 'Seller ID');
@@ -195,23 +198,47 @@ class MarketplaceProvider extends ChangeNotifier {
 
     // RLS independently verifies seller_id = auth.uid() server-side.
     try {
-      await Supabase.instance.client.from('resale_listings').insert({
-        'id': listingId,
-        'seller_id': sellerId,
-        'title': title.trim(),
-        'category': category,
-        'location': location.trim(),
-        'event_date': eventDate.toIso8601String(),
-        'original_price': originalPrice,
-        'deposit_paid': depositPaid,
-        'resale_price': resalePrice,
-        'discount_percentage': discount > 0 ? discount : 0,
-        'provider_name': providerName.trim(),
-        'image_url': resolvedImageUrl,
-        'cancellation_reason': cancellationReason.trim(),
-        'status': 'listed',
-        'is_verified': false,
-      });
+      try {
+        await Supabase.instance.client.from('resale_listings').insert({
+          'id': listingId,
+          'seller_id': sellerId,
+          'title': title.trim(),
+          'category': category,
+          'location': location.trim(),
+          'event_date': eventDate.toIso8601String(),
+          'original_price': originalPrice,
+          'deposit_paid': depositPaid,
+          'resale_price': resalePrice,
+          'discount_percentage': discount > 0 ? discount : 0,
+          'provider_name': providerName.trim(),
+          'provider_phone': providerPhone.trim(),
+          'description': description.trim(),
+          'image_url': resolvedImageUrl,
+          'cancellation_reason': cancellationReason.trim(),
+          'status': 'listed',
+          'is_verified': false,
+        });
+      } catch (insertErr) {
+        // Fallback if provider_phone/description columns are not yet in Supabase schema
+        debugPrint('[MarketplaceProvider] Primary insert failed, trying base schema: $insertErr');
+        await Supabase.instance.client.from('resale_listings').insert({
+          'id': listingId,
+          'seller_id': sellerId,
+          'title': title.trim(),
+          'category': category,
+          'location': location.trim(),
+          'event_date': eventDate.toIso8601String(),
+          'original_price': originalPrice,
+          'deposit_paid': depositPaid,
+          'resale_price': resalePrice,
+          'discount_percentage': discount > 0 ? discount : 0,
+          'provider_name': providerName.trim(),
+          'image_url': resolvedImageUrl,
+          'cancellation_reason': cancellationReason.trim(),
+          'status': 'listed',
+          'is_verified': false,
+        });
+      }
     } catch (dbErr) {
       debugPrint('[MarketplaceProvider] DB listing insert error: $dbErr');
       String msg = dbErr.toString();
@@ -234,6 +261,8 @@ class MarketplaceProvider extends ChangeNotifier {
       location: location.trim(),
       imageUrl: resolvedImageUrl,
       isVerified: false,
+      providerPhone: providerPhone.trim(),
+      description: description.trim(),
     );
 
     final newListing = ResaleListing(
@@ -266,6 +295,8 @@ class MarketplaceProvider extends ChangeNotifier {
     required String providerName,
     required String cancellationReason,
     required double depositPaid,
+    String providerPhone = '',
+    String description = '',
     String imageUrl = '',
   }) =>
       createListing(
@@ -279,9 +310,49 @@ class MarketplaceProvider extends ChangeNotifier {
         depositPaid: depositPaid,
         resalePrice: resalePrice,
         providerName: providerName,
+        providerPhone: providerPhone,
+        description: description,
         cancellationReason: cancellationReason,
         imageUrl: imageUrl,
       );
+
+  // ---------------------------------------------------------------------------
+  // DELETE: Remove an existing listing from Supabase & Storage
+  // ---------------------------------------------------------------------------
+
+  Future<bool> deleteListing({
+    required String listingId,
+    required String sellerId,
+    String? imageUrl,
+  }) async {
+    try {
+      // 1. Delete from Supabase PostgreSQL table (RLS verifies seller_id = auth.uid())
+      await Supabase.instance.client
+          .from('resale_listings')
+          .delete()
+          .eq('id', listingId)
+          .eq('seller_id', sellerId);
+
+      // 2. Remove from local in-memory listings
+      _listings.removeWhere((l) => l.id == listingId);
+
+      // 3. Remove image from storage bucket if present
+      if (imageUrl != null && imageUrl.isNotEmpty) {
+        StorageService.deleteListingImage(imageUrl);
+      }
+
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] deleteListing error: $e');
+      rethrow;
+    }
+  }
+
+  /// Returns listings created by a specific seller.
+  List<ResaleListing> userListings(String userId) {
+    return _listings.where((l) => l.sellerId == userId).toList();
+  }
 
   // ---------------------------------------------------------------------------
   // Private helpers
@@ -317,6 +388,8 @@ class MarketplaceProvider extends ChangeNotifier {
           location: row['location'] ?? 'Location TBD',
           imageUrl: _resolveImageUrl(row['image_url'] ?? ''),
           isVerified: row['is_verified'] ?? false,
+          providerPhone: row['provider_phone'] ?? '',
+          description: row['description'] ?? '',
         );
 
         result.add(

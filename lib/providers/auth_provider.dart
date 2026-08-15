@@ -1,17 +1,20 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../models/profile.dart';
+import '../services/storage_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   Profile? _currentProfile;
   bool _isLoggedIn = false;
   bool _isLoading = false;
+  bool _isUploadingAvatar = false;
   String? _lastError;
 
   Profile? get currentProfile => _currentProfile;
   UserRole get currentRole => _currentProfile?.role ?? UserRole.buyer;
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
+  bool get isUploadingAvatar => _isUploadingAvatar;
   String? get lastError => _lastError;
 
   AuthProvider() {
@@ -163,7 +166,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final row = await Supabase.instance.client
           .from('profiles')
-          .select('id, full_name, email, role')
+          .select('id, full_name, email, role, avatar_url, created_at')
           .eq('id', userId)
           .maybeSingle();
 
@@ -178,6 +181,10 @@ class AuthProvider extends ChangeNotifier {
           fullName: row['full_name'] as String,
           email: row['email'] as String,
           role: role,
+          avatarUrl: row['avatar_url'] as String?,
+          createdAt: row['created_at'] != null
+              ? DateTime.tryParse(row['created_at'] as String)
+              : null,
         );
       } else {
         // Auto-heal missing profile row for authenticated Supabase user
@@ -204,5 +211,36 @@ class AuthProvider extends ChangeNotifier {
       debugPrint('[AuthProvider] _fetchProfileFromSupabase error: $e');
     }
     return null;
+  }
+
+  /// Uploads a new profile picture and saves the URL to Supabase.
+  Future<void> updateAvatar(Uint8List bytes, String extension) async {
+    final profile = _currentProfile;
+    if (profile == null) return;
+
+    _isUploadingAvatar = true;
+    notifyListeners();
+
+    try {
+      final url = await StorageService.uploadAvatarBytes(
+        bytes: bytes,
+        extension: extension,
+        userId: profile.id,
+      );
+
+      // Persist the new avatar URL in the profiles table
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'avatar_url': url})
+          .eq('id', profile.id);
+
+      _currentProfile = profile.copyWith(avatarUrl: url);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AuthProvider] updateAvatar error: $e');
+    } finally {
+      _isUploadingAvatar = false;
+      notifyListeners();
+    }
   }
 }

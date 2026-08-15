@@ -11,6 +11,8 @@ class Booking {
   final String location;
   final String imageUrl;
   final bool isVerified;
+  final String providerPhone;
+  final String description;
 
   Booking({
     required this.id,
@@ -25,6 +27,8 @@ class Booking {
     required this.location,
     required this.imageUrl,
     this.isVerified = true,
+    this.providerPhone = '',
+    this.description = '',
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -41,6 +45,8 @@ class Booking {
       location: json['location'] ?? 'Location N/A',
       imageUrl: json['image_url'] ?? 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80',
       isVerified: json['verification_status'] == 'verified' || json['is_verified'] == true,
+      providerPhone: json['provider_phone'] ?? '',
+      description: json['description'] ?? '',
     );
   }
 }

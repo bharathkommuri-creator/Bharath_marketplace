@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import '../chats/chats_list_screen.dart';
 import '../feed/marketplace_feed_screen.dart';
@@ -31,74 +33,186 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width >= 768;
+    final authProvider = context.watch<AuthProvider>();
+
     return Scaffold(
-      extendBody: true, // Allows content to extend cleanly behind floating pill nav
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: isDesktop ? _buildDesktopNavbar(context, authProvider) : null,
+      extendBody: true,
       body: IndexedStack(
         index: _currentIndex,
         children: _pages,
       ),
+      bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context),
+    );
+  }
 
-      // Floating Modern Capsule Dock Navigation Bar (Matches Web 100%)
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          height: 72,
-          margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.96),
-            borderRadius: BorderRadius.circular(36),
-            border: Border.all(color: AppTheme.borderLight.withOpacity(0.8), width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.darkForest.withOpacity(0.12),
-                blurRadius: 24,
-                spreadRadius: 2,
-                offset: const Offset(0, 8),
-              ),
-              BoxShadow(
-                color: AppTheme.primaryGreen.withOpacity(0.08),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+  /// Premium Desktop Top Navigation Bar (>= 768px)
+  PreferredSizeWidget _buildDesktopNavbar(BuildContext context, AuthProvider auth) {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(74),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: const Border(bottom: BorderSide(color: AppTheme.borderLight, width: 1.2)),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.darkForest.withOpacity(0.04),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 1200),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                // Tab 0: Explore
-                _buildCapsuleNavItem(
-                  index: 0,
-                  activeIcon: Icons.explore_rounded,
-                  inactiveIcon: Icons.explore_outlined,
-                  label: 'Explore',
+                // Brand Section
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => _onTabTapped(0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppTheme.primaryGreen, AppTheme.darkForest],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primaryGreen.withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: const Center(
+                            child: Text(
+                              '⇄',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'ResaleHub',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.darkForest,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            Text(
+                              '3-Party Booking Resale Marketplace',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.textMuted,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
 
-                // Tab 1: Chats
-                _buildCapsuleNavItem(
-                  index: 1,
-                  activeIcon: Icons.chat_bubble_rounded,
-                  inactiveIcon: Icons.chat_bubble_outline_rounded,
-                  label: 'Chats',
+                const Spacer(),
+
+                // Desktop Navigation Links
+                _buildDesktopNavButton(0, Icons.explore_rounded, 'Explore Deals'),
+                const SizedBox(width: 6),
+                _buildDesktopNavButton(1, Icons.chat_bubble_rounded, 'My Chats'),
+                const SizedBox(width: 6),
+                _buildDesktopNavButton(2, Icons.confirmation_number_rounded, 'My Ads'),
+                const SizedBox(width: 6),
+                _buildDesktopNavButton(3, Icons.person_rounded, 'Account'),
+
+                const SizedBox(width: 18),
+
+                // "+ Post Free Ad" Action Button
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFD97706),
+                    foregroundColor: Colors.white,
+                    elevation: 2,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                  label: const Text(
+                    '+ Post Free Ad',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
                 ),
 
-                // Center Action Capsule: "+ Post Free Ad"
-                _buildPostAdCapsule(context),
+                const SizedBox(width: 14),
 
-                // Tab 2: My Ads
-                _buildCapsuleNavItem(
-                  index: 2,
-                  activeIcon: Icons.confirmation_number_rounded,
-                  inactiveIcon: Icons.confirmation_number_outlined,
-                  label: 'My Ads',
-                ),
-
-                // Tab 3: Account
-                _buildCapsuleNavItem(
-                  index: 3,
-                  activeIcon: Icons.person_rounded,
-                  inactiveIcon: Icons.person_outline_rounded,
-                  label: 'Account',
+                // User Profile & Logout Pill
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTheme.lightMintBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.25)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.account_circle, size: 18, color: AppTheme.darkForest),
+                      const SizedBox(width: 6),
+                      Text(
+                        auth.currentProfile?.fullName ?? 'User',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.darkForest,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () => auth.logout(),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade600,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Text(
+                            'Logout',
+                            style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -108,45 +222,32 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     );
   }
 
-  /// Center Action Capsule Button: "+ Post Free Ad"
-  Widget _buildPostAdCapsule(BuildContext context) {
+  Widget _buildDesktopNavButton(int index, IconData icon, String label) {
+    final isSelected = _currentIndex == index;
     return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CreateListingScreen()),
-        );
-      },
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      onTap: () => _onTabTapped(index),
+      borderRadius: BorderRadius.circular(10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppTheme.darkForest, AppTheme.primaryGreen],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: AppTheme.primaryGreen.withOpacity(0.35),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: isSelected ? AppTheme.primaryGreen.withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
         ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Row(
           children: [
-            Icon(Icons.add_circle_rounded, color: Colors.white, size: 16),
-            SizedBox(width: 4),
+            Icon(
+              icon,
+              size: 17,
+              color: isSelected ? AppTheme.primaryGreen : AppTheme.textMuted,
+            ),
+            const SizedBox(width: 6),
             Text(
-              'Post Free Ad',
+              label,
               style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
-                letterSpacing: 0.2,
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
               ),
             ),
           ],
@@ -155,47 +256,117 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     );
   }
 
-  /// Individual Capsule Navigation Tab Item
-  Widget _buildCapsuleNavItem({
-    required int index,
-    required IconData activeIcon,
-    required IconData inactiveIcon,
-    required String label,
-  }) {
-    final bool isSelected = _currentIndex == index;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
-      child: InkWell(
-        onTap: () => _onTabTapped(index),
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected ? AppTheme.primaryGreen.withOpacity(0.12) : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
+  /// Mobile Floating Capsule Dock Navigation Bar (< 768px)
+  Widget _buildMobileBottomBar(BuildContext context) {
+    return SafeArea(
+      child: Container(
+        height: 68,
+        margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.96),
+          borderRadius: BorderRadius.circular(34),
+          border: Border.all(color: AppTheme.borderLight.withOpacity(0.8), width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.darkForest.withOpacity(0.12),
+              blurRadius: 20,
+              spreadRadius: 1,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              Icon(
-                isSelected ? activeIcon : inactiveIcon,
-                color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
-                size: 19,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
-                ),
-              ),
+              _buildCapsuleNavItem(0, Icons.explore_rounded, Icons.explore_outlined, 'Explore'),
+              _buildCapsuleNavItem(1, Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, 'Chats'),
+              _buildPostAdCapsule(context),
+              _buildCapsuleNavItem(2, Icons.confirmation_number_rounded, Icons.confirmation_number_outlined, 'My Ads'),
+              _buildCapsuleNavItem(3, Icons.person_rounded, Icons.person_outline_rounded, 'Account'),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPostAdCapsule(BuildContext context) {
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+        );
+      },
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppTheme.darkForest, AppTheme.primaryGreen],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.primaryGreen.withOpacity(0.35),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add_circle_rounded, color: Colors.white, size: 15),
+            SizedBox(width: 4),
+            Text(
+              'Post Ad',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCapsuleNavItem(int index, IconData activeIcon, IconData inactiveIcon, String label) {
+    final bool isSelected = _currentIndex == index;
+    return InkWell(
+      onTap: () => _onTabTapped(index),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? AppTheme.primaryGreen.withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isSelected ? activeIcon : inactiveIcon,
+              color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
+              size: 18,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
+              ),
+            ),
+          ],
         ),
       ),
     );

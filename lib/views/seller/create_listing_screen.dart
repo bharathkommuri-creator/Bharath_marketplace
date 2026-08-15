@@ -20,11 +20,13 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _providerController = TextEditingController();
+  final _providerPhoneController = TextEditingController();
   final _locationController = TextEditingController();
   final _originalPriceController = TextEditingController();
   final _depositPaidController = TextEditingController();
   final _resalePriceController = TextEditingController();
   final _reasonController = TextEditingController();
+  final _descriptionController = TextEditingController();
 
   String _selectedCategory = 'Hotels';
   DateTime _eventDate = DateTime.now().add(const Duration(days: 14));
@@ -32,20 +34,68 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   Uint8List? _pickedImageBytes;
   String? _pickedImageExt;
   bool _isUploading = false;
+  bool _isHoveringUpload = false;
+
+  final List<String> _categoryOptions = const [
+    'Hotels',
+    'Venues',
+    'Photography',
+    'Catering',
+    'Gyms',
+    'Events',
+    'Others',
+  ];
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _providerController.dispose();
+    _providerPhoneController.dispose();
+    _locationController.dispose();
+    _originalPriceController.dispose();
+    _depositPaidController.dispose();
+    _resalePriceController.dispose();
+    _reasonController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
+
+    // On Web Browser or Desktop, directly open native file selector without mobile sheet
+    if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+        maxWidth: 1200,
+      );
+      if (picked != null) {
+        final bytes = await picked.readAsBytes();
+        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+        setState(() {
+          _pickedImageBytes = bytes;
+          _pickedImageExt = ext;
+        });
+      }
+      return;
+    }
+
+    // On mobile devices, offer Camera or Gallery
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (_) => Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Add Listing Photo',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text(
+              'Add Listing Photo',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
             ListTile(
               leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryGreen),
@@ -90,28 +140,25 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final marketplace =
-        Provider.of<MarketplaceProvider>(context, listen: false);
+    final marketplace = Provider.of<MarketplaceProvider>(context, listen: false);
+    final isDesktop = MediaQuery.of(context).size.width >= 768;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        titleSpacing: 0,
+        backgroundColor: Colors.white,
+        elevation: 0.5,
+        titleSpacing: 16,
         leading: IconButton(
-          tooltip: 'Go to Home',
+          tooltip: 'Back to Marketplace',
           icon: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               color: AppTheme.lightMintBg,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Image.asset(
-              'assets/images/logo.png',
-              width: 24,
-              height: 24,
-              fit: BoxFit.contain,
-            ),
+            child: const Icon(Icons.arrow_back_rounded, color: AppTheme.darkForest, size: 20),
           ),
           onPressed: () {
             if (Navigator.canPop(context)) {
@@ -119,28 +166,21 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             } else {
               Navigator.pushReplacement(
                 context,
-                MaterialPageRoute(
-                    builder: (_) => const MarketplaceFeedScreen()),
+                MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
               );
             }
           },
         ),
-        title: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () {
-            if (Navigator.canPop(context)) {
-              Navigator.pop(context);
-            } else {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const MarketplaceFeedScreen()),
-              );
-            }
-          },
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
+        title: Row(
+          children: [
+            Image.asset(
+              'assets/images/logo.png',
+              width: 26,
+              height: 26,
+              fit: BoxFit.contain,
+            ),
+            const SizedBox(width: 10),
+            const Text(
               'ResaleHub',
               style: TextStyle(
                 fontSize: 18,
@@ -148,439 +188,748 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                 color: AppTheme.darkForest,
               ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppTheme.lightMintBg,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'Post Free Ad',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
+              ),
+            ),
+          ],
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Notice Banner
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppTheme.lightMintBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border:
-                      Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                ),
-                child: const Row(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: isDesktop ? 24.0 : 16.0,
+            vertical: isDesktop ? 32.0 : 16.0,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Container(
+              padding: EdgeInsets.all(isDesktop ? 32.0 : 20.0),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppTheme.borderLight),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline_rounded,
-                        color: AppTheme.primaryGreen),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'List your non-refundable booking. The service provider will verify your reservation before transfer.',
-                        style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.darkForest,
-                            fontWeight: FontWeight.w500),
+                    // Header Title
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppTheme.lightMintBg,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.post_add_rounded, color: AppTheme.primaryGreen, size: 24),
+                        ),
+                        const SizedBox(width: 14),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Create New Resale Listing',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.darkForest,
+                                  letterSpacing: -0.4,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Resell your cancelled or unused booking safely with direct contact & 3-party escrow.',
+                                style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Info Notice Banner
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.verified_user_outlined, color: AppTheme.primaryGreen, size: 20),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Service provider phone number and booking description will help buyers verify details immediately.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF166534),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+
+                    // Row 1: Category & Title
+                    if (isDesktop)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 3, child: _buildCategoryDropdown()),
+                          const SizedBox(width: 16),
+                          Expanded(flex: 5, child: _buildTitleField()),
+                        ],
+                      )
+                    else ...[
+                      _buildCategoryDropdown(),
+                      const SizedBox(height: 16),
+                      _buildTitleField(),
+                    ],
+                    const SizedBox(height: 16),
+
+                    // Row 2: Service Provider Name & Provider Phone Number
+                    if (isDesktop)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildProviderField()),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildProviderPhoneField()),
+                        ],
+                      )
+                    else ...[
+                      _buildProviderField(),
+                      const SizedBox(height: 16),
+                      _buildProviderPhoneField(),
+                    ],
+                    const SizedBox(height: 16),
+
+                    // Row 3: Location & Reservation Date
+                    if (isDesktop)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildLocationField()),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildDatePicker(context)),
+                        ],
+                      )
+                    else ...[
+                      _buildLocationField(),
+                      const SizedBox(height: 16),
+                      _buildDatePicker(context),
+                    ],
+                    const SizedBox(height: 16),
+
+                    // Row 4: Deposit Paid, Original Price & Resale Price
+                    if (isDesktop)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: _buildDepositField()),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildOriginalPriceField()),
+                          const SizedBox(width: 16),
+                          Expanded(child: _buildResalePriceField()),
+                        ],
+                      )
+                    else ...[
+                      _buildDepositField(),
+                      const SizedBox(height: 16),
+                      _buildOriginalPriceField(),
+                      const SizedBox(height: 16),
+                      _buildResalePriceField(),
+                    ],
+                    const SizedBox(height: 12),
+
+                    // Calculated Discount Tag Preview
+                    if (_calculatedDiscount > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.lightMintBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.local_offer_rounded, color: AppTheme.primaryGreen, size: 18),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
+                              style: const TextStyle(
+                                color: AppTheme.primaryGreen,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+
+                    // Description Tab / Field
+                    _buildDescriptionField(),
+                    const SizedBox(height: 16),
+
+                    // Reason for Reselling
+                    _buildReasonField(),
+                    const SizedBox(height: 20),
+
+                    // Photo Upload (Modern Web Drag & Drop / File Browser)
+                    _buildPhotoUploadSection(),
+                    const SizedBox(height: 28),
+
+                    // Submit Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        icon: _isUploading
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.publish_rounded, size: 20),
+                        label: Text(
+                          _isUploading ? 'Uploading Photo & Publishing...' : 'Publish Resale Listing',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryGreen,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: _isUploading
+                            ? null
+                            : () async {
+                                if (_formKey.currentState!.validate()) {
+                                  setState(() => _isUploading = true);
+                                  try {
+                                    final seller = context.read<AuthProvider>().currentProfile;
+                                    if (seller == null) {
+                                      throw StateError('You must be logged in to post a listing.');
+                                    }
+
+                                    // Upload image to Supabase Storage if one was picked.
+                                    String imageUrl = '';
+                                    if (_pickedImageBytes != null) {
+                                      imageUrl = await StorageService.uploadListingImageBytes(
+                                        bytes: _pickedImageBytes!,
+                                        extension: _pickedImageExt ?? 'jpg',
+                                        userId: seller.id,
+                                      );
+                                    }
+
+                                    await marketplace.addListing(
+                                      sellerId: seller.id,
+                                      sellerName: seller.fullName,
+                                      title: _titleController.text.trim(),
+                                      category: _selectedCategory,
+                                      providerName: _providerController.text.trim(),
+                                      location: _locationController.text.trim(),
+                                      originalPrice: double.parse(_originalPriceController.text.trim()),
+                                      depositPaid: double.parse(_depositPaidController.text.trim()),
+                                      resalePrice: double.parse(_resalePriceController.text.trim()),
+                                      eventDate: _eventDate,
+                                      cancellationReason: _reasonController.text.trim(),
+                                      providerPhone: _providerPhoneController.text.trim(),
+                                      description: _descriptionController.text.trim(),
+                                      imageUrl: imageUrl,
+                                    );
+
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('✓ Listing posted successfully!'),
+                                        backgroundColor: AppTheme.primaryGreen,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    Navigator.pop(context);
+                                  } on ArgumentError catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Validation error: ${e.message}'),
+                                        backgroundColor: Colors.red.shade700,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  } on StateError catch (e) {
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(e.message),
+                                        backgroundColor: Colors.red.shade700,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    if (!context.mounted) return;
+                                    final msg = e.toString().replaceFirst('Exception: ', '');
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to post listing: $msg'),
+                                        backgroundColor: Colors.red.shade700,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  } finally {
+                                    if (mounted) setState(() => _isUploading = false);
+                                  }
+                                }
+                              },
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // Category Selection
-              const Text('Booking Category',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: _selectedCategory,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.category_outlined,
-                      color: AppTheme.primaryGreen),
-                ),
-                items: [
-                  'Hotels',
-                  'Venues',
-                  'Photography',
-                  'Catering',
-                  'Gyms',
-                  'Events'
-                ]
-                    .map(
-                        (cat) => DropdownMenuItem(value: cat, child: Text(cat)))
-                    .toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedCategory = val);
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Title
-              const Text('Listing Title',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  hintText: 'e.g. 2 Nights Ocean View Deluxe Suite',
-                  prefixIcon:
-                      Icon(Icons.title_rounded, color: AppTheme.primaryGreen),
-                ),
-                validator: (v) =>
-                    v == null || v.isEmpty ? 'Title is required' : null,
-              ),
-              const SizedBox(height: 16),
-
-              // Host / Provider Name & Location
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Service Provider / Host',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _providerController,
-                          decoration: const InputDecoration(
-                            hintText: 'e.g. Hilton Hotel',
-                            prefixIcon: Icon(Icons.business_rounded,
-                                color: AppTheme.primaryGreen),
-                          ),
-                          validator: (v) => v == null || v.isEmpty
-                              ? 'Provider required'
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Location',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _locationController,
-                          decoration: const InputDecoration(
-                            hintText: 'e.g. Miami, FL',
-                            prefixIcon: Icon(Icons.location_on_outlined,
-                                color: AppTheme.primaryGreen),
-                          ),
-                          validator: (v) => v == null || v.isEmpty
-                              ? 'Location required'
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Date Picker
-              const Text('Event / Reservation Date',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _eventDate,
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (picked != null) setState(() => _eventDate = picked);
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardWhite,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.borderLight),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.calendar_today_rounded,
-                              color: AppTheme.primaryGreen, size: 20),
-                          const SizedBox(width: 10),
-                          Text(
-                            DateFormat('EEE, MMM dd, yyyy').format(_eventDate),
-                            style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textDark),
-                          ),
-                        ],
-                      ),
-                      const Icon(Icons.arrow_drop_down,
-                          color: AppTheme.textMuted),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // Pricing Row
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Original Price (\$)',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _originalPriceController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(hintText: '1000'),
-                          onChanged: (_) => _recalculateDiscount(),
-                          validator: (v) {
-                            if (v == null || v.isEmpty) return 'Required';
-                            final val = double.tryParse(v);
-                            if (val == null || val <= 0) return 'Must be > 0';
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Deposit Paid (\$)',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _depositPaidController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(hintText: '500'),
-                          validator: (v) =>
-                              v == null || v.isEmpty ? 'Required' : null,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Resale Price (\$)',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _resalePriceController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(hintText: '600'),
-                          onChanged: (_) => _recalculateDiscount(),
-                          // V-07 FIX: Client-side guard — resale must be < original.
-                          validator: (v) {
-                            if (v == null || v.isEmpty) return 'Required';
-                            final resell = double.tryParse(v);
-                            if (resell == null || resell <= 0) {
-                              return 'Must be > 0';
-                            }
-                            final orig = double.tryParse(
-                                    _originalPriceController.text) ??
-                                0;
-                            if (orig > 0 && resell >= orig) {
-                              return 'Must be less than original (\$$orig)';
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Calculated Discount Tag Preview
-              if (_calculatedDiscount > 0)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.lightMintBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.local_offer_rounded,
-                          color: AppTheme.primaryGreen, size: 18),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
-                        style: const TextStyle(
-                            color: AppTheme.primaryGreen,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 16),
-
-              // Reason
-              const Text('Reason for Reselling',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: _reasonController,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  hintText: 'e.g. Flight schedule change prevents travel.',
-                  prefixIcon: Icon(Icons.note_alt_outlined,
-                      color: AppTheme.primaryGreen),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Image Picker
-              const Text('Listing Photo (Optional)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: _pickImage,
-                child: Container(
-                  height: 140,
-                  decoration: BoxDecoration(
-                    color: AppTheme.lightMintBg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.4), style: BorderStyle.solid),
-                  ),
-                  child: _pickedImageBytes != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
-                          child: Image.memory(_pickedImageBytes!, fit: BoxFit.cover, width: double.infinity),
-                        )
-                      : const Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_photo_alternate_outlined,
-                                size: 40, color: AppTheme.primaryGreen),
-                            SizedBox(height: 8),
-                            Text('Tap to add a photo',
-                                style: TextStyle(color: AppTheme.primaryGreen, fontWeight: FontWeight.w600)),
-                            Text('Camera or Gallery',
-                                style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
-                          ],
-                        ),
-                ),
-              ),
-              const SizedBox(height: 28),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  icon: _isUploading
-                      ? const SizedBox(
-                          width: 18, height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.publish_rounded),
-                  label: Text(
-                      _isUploading ? 'Uploading Photo...' : 'Publish Resale Listing',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  onPressed: _isUploading
-                      ? null
-                      : () async {
-                          if (_formKey.currentState!.validate()) {
-                            setState(() => _isUploading = true);
-                            try {
-                              final seller =
-                                  context.read<AuthProvider>().currentProfile;
-                              if (seller == null) {
-                                throw StateError('You must be logged in to post a listing.');
-                              }
-
-                              // Upload image to Supabase Storage if one was picked.
-                              String imageUrl = '';
-                              if (_pickedImageBytes != null) {
-                                imageUrl = await StorageService.uploadListingImageBytes(
-                                  bytes: _pickedImageBytes!,
-                                  extension: _pickedImageExt ?? 'jpg',
-                                  userId: seller.id,
-                                );
-                              }
-
-                              await marketplace.addListing(
-                                sellerId: seller.id,
-                                sellerName: seller.fullName,
-                                title: _titleController.text.trim(),
-                                category: _selectedCategory,
-                                providerName: _providerController.text.trim(),
-                                location: _locationController.text.trim(),
-                                originalPrice: double.parse(_originalPriceController.text.trim()),
-                                depositPaid: double.parse(_depositPaidController.text.trim()),
-                                resalePrice: double.parse(_resalePriceController.text.trim()),
-                                eventDate: _eventDate,
-                                cancellationReason: _reasonController.text.trim(),
-                                imageUrl: imageUrl,
-                              );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Listing posted! Provider notified for verification.'),
-                                  backgroundColor: AppTheme.primaryGreen,
-                                ),
-                              );
-                              Navigator.pop(context);
-                            } on ArgumentError catch (e) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Validation error: ${e.message}'),
-                                  backgroundColor: Colors.red.shade700,
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
-                            } on StateError catch (e) {
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(e.message),
-                                  backgroundColor: Colors.red.shade700,
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
-                            } catch (e) {
-                              if (!context.mounted) return;
-                              final msg = e.toString().replaceFirst('Exception: ', '');
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Failed to post listing: $msg'),
-                                  backgroundColor: Colors.red.shade700,
-                                  duration: const Duration(seconds: 5),
-                                ),
-                              );
-                            } finally {
-                              if (mounted) setState(() => _isUploading = false);
-                            }
-                          }
-                        },
-                ),
-              ),
-              const SizedBox(height: 30),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  // --- Sub-widgets for Form Fields ---
+
+  Widget _buildCategoryDropdown() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Category', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          value: _selectedCategory,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.category_outlined, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          items: _categoryOptions.map((cat) => DropdownMenuItem(value: cat, child: Text(cat, style: const TextStyle(fontSize: 13.5)))).toList(),
+          onChanged: (val) {
+            if (val != null) setState(() => _selectedCategory = val);
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTitleField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Listing Title', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _titleController,
+          decoration: InputDecoration(
+            hintText: 'e.g. 2 Nights Deluxe Sea-Facing Room',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.title_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          validator: (v) => v == null || v.trim().isEmpty ? 'Title is required' : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProviderField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Service Provider / Host', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _providerController,
+          decoration: InputDecoration(
+            hintText: 'e.g. Taj Hotel & Resort / Royal Palace Venue',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.business_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          validator: (v) => v == null || v.trim().isEmpty ? 'Provider name required' : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProviderPhoneField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Provider Phone Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _providerPhoneController,
+          keyboardType: TextInputType.phone,
+          maxLength: 20,
+          decoration: InputDecoration(
+            hintText: 'e.g. +91 98765 43210 (Host desk / Helpline)',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.phone_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            counterText: '',
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return null; // optional
+            final cleaned = v.trim().replaceAll(RegExp(r'[\s\-\(\)\+]'), '');
+            if (cleaned.isNotEmpty && !RegExp(r'^\d{7,15}$').hasMatch(cleaned)) {
+              return 'Enter a valid phone number (7–15 digits)';
+            }
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLocationField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Location (City / State)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _locationController,
+          decoration: InputDecoration(
+            hintText: 'e.g. Goa, Hyderabad, Mumbai, Bangalore',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.location_on_outlined, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          validator: (v) => v == null || v.trim().isEmpty ? 'Location required' : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDatePicker(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Event / Reservation Date', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: () async {
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: _eventDate,
+              firstDate: DateTime.now(),
+              lastDate: DateTime.now().add(const Duration(days: 365)),
+            );
+            if (picked != null) setState(() => _eventDate = picked);
+          },
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.borderLight),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.calendar_today_rounded, color: AppTheme.primaryGreen, size: 18),
+                const SizedBox(width: 10),
+                Text(
+                  DateFormat('dd MMM yyyy (EEEE)').format(_eventDate),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDepositField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Deposit Paid (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _depositPaidController,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            hintText: 'e.g. 500',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.attach_money_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return 'Required';
+            final dep = double.tryParse(v);
+            if (dep == null || dep < 0) return 'Must be >= 0';
+            final orig = double.tryParse(_originalPriceController.text) ?? 0;
+            if (orig > 0 && dep > orig) return 'Cannot exceed total price';
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOriginalPriceField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Original Total Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _originalPriceController,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            hintText: 'e.g. 1000',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.receipt_long_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          onChanged: (_) => _recalculateDiscount(),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return 'Required';
+            final orig = double.tryParse(v);
+            if (orig == null || orig <= 0) return 'Must be > 0';
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResalePriceField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Your Resale Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _resalePriceController,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(
+            hintText: 'e.g. 650 (Discounted)',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.price_check_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          onChanged: (_) => _recalculateDiscount(),
+          validator: (v) {
+            if (v == null || v.trim().isEmpty) return 'Required';
+            final resell = double.tryParse(v);
+            if (resell == null || resell <= 0) return 'Must be > 0';
+            final orig = double.tryParse(_originalPriceController.text) ?? 0;
+            if (orig > 0 && resell >= orig) return 'Must be less than original (\$$orig)';
+            return null;
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDescriptionField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Detailed Description & Inclusions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _descriptionController,
+          maxLines: 3,
+          maxLength: 500,
+          decoration: InputDecoration(
+            hintText: 'e.g. Deluxe Room with complimentary buffet breakfast, ocean view balcony, airport pickup, and access to private beach club included in reservation.',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.description_outlined, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReasonField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Reason for Reselling (Optional)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _reasonController,
+          maxLines: 2,
+          maxLength: 200,
+          decoration: InputDecoration(
+            hintText: 'e.g. Sudden travel date change / Unable to attend the event.',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.note_alt_outlined, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- Photo Upload Area: Desktop Drag & Drop / File Browser ---
+  Widget _buildPhotoUploadSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Listing Photo (Optional)',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+        ),
+        const SizedBox(height: 6),
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHoveringUpload = true),
+          onExit: (_) => setState(() => _isHoveringUpload = false),
+          child: GestureDetector(
+            onTap: _pickImage,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              height: _pickedImageBytes != null ? 200 : 130,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: _pickedImageBytes != null
+                    ? Colors.black87
+                    : (_isHoveringUpload ? const Color(0xFFDCFCE7) : const Color(0xFFF0FDF4)),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _isHoveringUpload ? AppTheme.primaryGreen : AppTheme.primaryGreen.withOpacity(0.4),
+                  width: _isHoveringUpload ? 2.0 : 1.2,
+                ),
+              ),
+              child: _pickedImageBytes != null
+                  ? Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(13),
+                          child: Image.memory(
+                            _pickedImageBytes!,
+                            fit: BoxFit.contain,
+                            width: double.infinity,
+                            height: double.infinity,
+                          ),
+                        ),
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Row(
+                            children: [
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: AppTheme.textDark,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                icon: const Icon(Icons.replay_rounded, size: 14),
+                                label: const Text('Change', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                onPressed: _pickImage,
+                              ),
+                              const SizedBox(width: 8),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.red.shade600,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                                icon: const Icon(Icons.delete_outline_rounded, size: 14),
+                                label: const Text('Remove', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                onPressed: () {
+                                  setState(() {
+                                    _pickedImageBytes = null;
+                                    _pickedImageExt = null;
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(50),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primaryGreen.withOpacity(0.12),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.cloud_upload_outlined,
+                            size: 28,
+                            color: AppTheme.primaryGreen,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Click to browse photo from your computer / files',
+                          style: TextStyle(
+                            color: AppTheme.primaryGreen,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        const Text(
+                          'Supports JPG, PNG, WebP (up to 10MB)',
+                          style: TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
