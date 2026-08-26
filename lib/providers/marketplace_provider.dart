@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/booking.dart';
 import '../models/resale_listing.dart';
+import '../services/location_service.dart';
 import '../services/storage_service.dart';
 
 const _uuid = Uuid();
@@ -19,6 +20,9 @@ class MarketplaceProvider extends ChangeNotifier {
   bool _hasMore = true;
   int _currentPage = 0;
   String? _lastError;
+  LocationItem _userLocation = LocationService.defaultLocation;
+  bool _isAllLocations = false;
+  bool _isDetectingLocation = false;
 
   List<String> get categories =>
       ['All', 'Hotels', 'Venues', 'Photography', 'Catering', 'Gyms', 'Events', 'Others'];
@@ -30,9 +34,42 @@ class MarketplaceProvider extends ChangeNotifier {
   bool get isLoadingMore => _isLoadingMore;
   bool get hasMore => _hasMore;
   String? get lastError => _lastError;
+  LocationItem get userLocation => _userLocation;
+  bool get isAllLocations => _isAllLocations;
+  bool get isDetectingLocation => _isDetectingLocation;
 
   MarketplaceProvider() {
     loadListings();
+    autoDetectUserLocation();
+  }
+
+  /// Auto-detects the user's location via IP Geolocation.
+  Future<void> autoDetectUserLocation() async {
+    _isDetectingLocation = true;
+    notifyListeners();
+    try {
+      final loc = await LocationService.detectUserLocation();
+      _userLocation = loc;
+      _isAllLocations = false;
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] autoDetectUserLocation error: $e');
+    } finally {
+      _isDetectingLocation = false;
+      notifyListeners();
+    }
+  }
+
+  /// Manually sets the user's selected location.
+  void setUserLocation(LocationItem location) {
+    _userLocation = location;
+    _isAllLocations = false;
+    notifyListeners();
+  }
+
+  /// Selects All Locations / All India.
+  void setAllLocations() {
+    _isAllLocations = true;
+    notifyListeners();
   }
 
   // ---------------------------------------------------------------------------
@@ -134,7 +171,34 @@ class MarketplaceProvider extends ChangeNotifier {
           listing.booking.title.toLowerCase().contains(_searchQuery) ||
           listing.booking.location.toLowerCase().contains(_searchQuery) ||
           listing.booking.providerName.toLowerCase().contains(_searchQuery);
-      return matchesCategory && matchesSearch;
+      final matchesLocation = _isAllLocations ||
+          listing.booking.location
+              .toLowerCase()
+              .contains(_userLocation.city.toLowerCase()) ||
+          listing.booking.location
+              .toLowerCase()
+              .contains(_userLocation.state.toLowerCase());
+      return matchesCategory && matchesSearch && matchesLocation;
+    }).toList();
+  }
+
+  /// Recommended listings matching user location.
+  List<ResaleListing> get locationRecommendedListings {
+    final cityLower = _userLocation.city.toLowerCase();
+    final stateLower = _userLocation.state.toLowerCase();
+    return _listings.where((l) {
+      final locLower = l.booking.location.toLowerCase();
+      return locLower.contains(cityLower) || locLower.contains(stateLower);
+    }).toList();
+  }
+
+  /// Listings from other regions (for discovery).
+  List<ResaleListing> get otherRegionListings {
+    final cityLower = _userLocation.city.toLowerCase();
+    final stateLower = _userLocation.state.toLowerCase();
+    return _listings.where((l) {
+      final locLower = l.booking.location.toLowerCase();
+      return !locLower.contains(cityLower) && !locLower.contains(stateLower);
     }).toList();
   }
 
@@ -317,6 +381,151 @@ class MarketplaceProvider extends ChangeNotifier {
       );
 
   // ---------------------------------------------------------------------------
+  // UPDATE: Edit an existing listing in Supabase
+  // ---------------------------------------------------------------------------
+
+  Future<ResaleListing> updateListing({
+    required String listingId,
+    required String sellerId,
+    required String title,
+    required String category,
+    required String location,
+    required DateTime eventDate,
+    required double originalPrice,
+    required double depositPaid,
+    required double resalePrice,
+    required String providerName,
+    required String cancellationReason,
+    String providerPhone = '',
+    String description = '',
+    String imageUrl = '',
+  }) async {
+    _requireNonBlank(sellerId, 'Seller ID');
+    _requireNonBlank(title, 'Title');
+    _requireNonBlank(category, 'Category');
+    _requireNonBlank(location, 'Location');
+    _requireNonBlank(providerName, 'Provider Name');
+    _requireNonBlank(cancellationReason, 'Cancellation Reason');
+
+    if (originalPrice <= 0) {
+      throw ArgumentError('Original price must be greater than 0.');
+    }
+    if (depositPaid < 0 || depositPaid > originalPrice) {
+      throw ArgumentError(
+          'Deposit paid must be between 0 and the original price.');
+    }
+    if (resalePrice <= 0) {
+      throw ArgumentError('Resale price must be greater than 0.');
+    }
+    if (resalePrice >= originalPrice) {
+      throw ArgumentError(
+          'Resale price must be lower than original price to provide discount.');
+    }
+    if (!categories.contains(category) || category == 'All') {
+      throw ArgumentError('Choose a valid listing category.');
+    }
+
+    final resolvedImageUrl = _resolveImageUrl(imageUrl);
+    final discount =
+        (((originalPrice - resalePrice) / originalPrice) * 100).round();
+
+    final updatePayload = {
+      'title': title.trim(),
+      'category': category,
+      'location': location.trim(),
+      'event_date': eventDate.toIso8601String(),
+      'original_price': originalPrice,
+      'deposit_paid': depositPaid,
+      'resale_price': resalePrice,
+      'discount_percentage': discount > 0 ? discount : 0,
+      'provider_name': providerName.trim(),
+      'provider_phone': providerPhone.trim(),
+      'description': description.trim(),
+      'image_url': resolvedImageUrl,
+      'cancellation_reason': cancellationReason.trim(),
+    };
+
+    try {
+      try {
+        await Supabase.instance.client
+            .from('resale_listings')
+            .update(updatePayload)
+            .eq('id', listingId)
+            .eq('seller_id', sellerId);
+      } catch (err) {
+        debugPrint('[MarketplaceProvider] Primary update failed, fallback: $err');
+        await Supabase.instance.client
+            .from('resale_listings')
+            .update({
+              'title': title.trim(),
+              'category': category,
+              'location': location.trim(),
+              'event_date': eventDate.toIso8601String(),
+              'original_price': originalPrice,
+              'deposit_paid': depositPaid,
+              'resale_price': resalePrice,
+              'discount_percentage': discount > 0 ? discount : 0,
+              'provider_name': providerName.trim(),
+              'image_url': resolvedImageUrl,
+              'cancellation_reason': cancellationReason.trim(),
+            })
+            .eq('id', listingId)
+            .eq('seller_id', sellerId);
+      }
+    } catch (dbErr) {
+      debugPrint('[MarketplaceProvider] DB listing update error: $dbErr');
+      String msg = dbErr.toString();
+      if (dbErr is PostgrestException) {
+        msg = dbErr.message;
+      }
+      throw StateError('Unable to update listing: $msg');
+    }
+
+    // Update in local in-memory listings
+    final idx = _listings.indexWhere((l) => l.id == listingId);
+    final sellerName = idx >= 0 ? _listings[idx].sellerName : 'Verified Seller';
+    final createdAt = idx >= 0 ? _listings[idx].createdAt : DateTime.now();
+
+    final updatedBooking = Booking(
+      id: 'b-$listingId',
+      title: title.trim(),
+      category: category,
+      providerId: '',
+      providerName: providerName.trim(),
+      originalBuyerId: sellerId,
+      originalPrice: originalPrice,
+      depositPaid: depositPaid,
+      eventDate: eventDate,
+      location: location.trim(),
+      imageUrl: resolvedImageUrl,
+      isVerified: false,
+      providerPhone: providerPhone.trim(),
+      description: description.trim(),
+    );
+
+    final updatedListing = ResaleListing(
+      id: listingId,
+      booking: updatedBooking,
+      sellerId: sellerId,
+      sellerName: sellerName,
+      resalePrice: resalePrice,
+      discountPercentage: discount > 0 ? discount : 0,
+      cancellationReason: cancellationReason.trim(),
+      status: ListingStatus.active,
+      createdAt: createdAt,
+    );
+
+    if (idx >= 0) {
+      _listings[idx] = updatedListing;
+    } else {
+      _listings.insert(0, updatedListing);
+    }
+
+    notifyListeners();
+    return updatedListing;
+  }
+
+  // ---------------------------------------------------------------------------
   // DELETE: Remove an existing listing from Supabase & Storage
   // ---------------------------------------------------------------------------
 
@@ -349,9 +558,112 @@ class MarketplaceProvider extends ChangeNotifier {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // SOLD: Mark a listing as sold (from chat screen)
+  // ---------------------------------------------------------------------------
+
+  /// Marks [listingId] as sold — called by the Seller after confirming the buyer.
+  Future<void> markAsSold({
+    required String listingId,
+    required String sellerId,
+    String buyerName = '',
+    String buyerId = '',
+  }) async {
+    try {
+      await Supabase.instance.client.from('resale_listings').update({
+        'status': 'sold',
+        if (buyerName.isNotEmpty) 'current_buyer_name': buyerName,
+        if (buyerId.isNotEmpty) 'current_buyer_id': buyerId,
+      }).eq('id', listingId).eq('seller_id', sellerId);
+
+      final idx = _listings.indexWhere((l) => l.id == listingId);
+      if (idx >= 0) {
+        final old = _listings[idx];
+        _listings[idx] = ResaleListing(
+          id: old.id, booking: old.booking, sellerId: old.sellerId,
+          sellerName: old.sellerName, resalePrice: old.resalePrice,
+          discountPercentage: old.discountPercentage,
+          cancellationReason: old.cancellationReason,
+          status: ListingStatus.sold,
+          currentBuyerId: buyerId.isNotEmpty ? buyerId : old.currentBuyerId,
+          currentBuyerName: buyerName.isNotEmpty ? buyerName : old.currentBuyerName,
+          transferStep: old.transferStep, createdAt: old.createdAt,
+        );
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] markAsSold error: $e');
+      rethrow;
+    }
+  }
+
+  /// Marks [listingId] as bought — called by the Buyer.
+  Future<void> markAsBought({
+    required String listingId,
+    required String buyerId,
+    required String buyerName,
+  }) async {
+    try {
+      await Supabase.instance.client.from('resale_listings').update({
+        'status': 'sold',
+        'current_buyer_id': buyerId,
+        'current_buyer_name': buyerName,
+      }).eq('id', listingId);
+
+      final idx = _listings.indexWhere((l) => l.id == listingId);
+      if (idx >= 0) {
+        final old = _listings[idx];
+        _listings[idx] = ResaleListing(
+          id: old.id, booking: old.booking, sellerId: old.sellerId,
+          sellerName: old.sellerName, resalePrice: old.resalePrice,
+          discountPercentage: old.discountPercentage,
+          cancellationReason: old.cancellationReason,
+          status: ListingStatus.sold, currentBuyerId: buyerId,
+          currentBuyerName: buyerName, transferStep: old.transferStep,
+          createdAt: old.createdAt,
+        );
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] markAsBought error: $e');
+      rethrow;
+    }
+  }
+
   /// Returns listings created by a specific seller.
   List<ResaleListing> userListings(String userId) {
     return _listings.where((l) => l.sellerId == userId).toList();
+  }
+
+  /// Finds a listing in local memory or fetches it directly from Supabase by ID.
+  Future<ResaleListing?> getOrFetchListing(String id) async {
+    final local = _listings.where((l) => l.id == id).firstOrNull;
+    if (local != null) return local;
+
+    try {
+      final rows = await Supabase.instance.client
+          .from('resale_listings')
+          .select('''
+            id, title, category, location, event_date, original_price,
+            deposit_paid, resale_price, provider_name, is_verified,
+            image_url, cancellation_reason, status, created_at, seller_id,
+            profiles!resale_listings_seller_id_fkey(full_name)
+          ''')
+          .eq('id', id);
+
+      final parsed = _parseRows(rows);
+      if (parsed.isNotEmpty) {
+        final fetched = parsed.first;
+        // Cache in local list if not already present
+        if (!_listings.any((l) => l.id == fetched.id)) {
+          _listings.add(fetched);
+        }
+        return fetched;
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] getOrFetchListing error: $e');
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------------------

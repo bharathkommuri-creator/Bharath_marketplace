@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/chat_notification_provider.dart';
 import '../../theme/app_theme.dart';
 import '../chats/chats_list_screen.dart';
 import '../feed/marketplace_feed_screen.dart';
@@ -122,7 +123,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               ),
                             ),
                             Text(
-                              '3-Party Booking Resale Marketplace',
+                              'Verified Booking Resale Marketplace',
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppTheme.textMuted,
@@ -196,18 +197,30 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(width: 8),
-                      InkWell(
-                        onTap: () => auth.logout(),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade600,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'Logout',
-                            style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold),
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () async {
+                            await auth.logout();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade600,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.logout_rounded, size: 12, color: Colors.white),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Logout',
+                                  style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -224,6 +237,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildDesktopNavButton(int index, IconData icon, String label) {
     final isSelected = _currentIndex == index;
+    final int unread = index == 1
+        ? context.watch<ChatNotificationProvider>().totalUnread
+        : 0;
     return InkWell(
       onTap: () => _onTabTapped(index),
       borderRadius: BorderRadius.circular(10),
@@ -250,11 +266,31 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
               ),
             ),
+            if (unread > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+
+
 
   /// Mobile Floating Capsule Dock Navigation Bar (< 768px)
   Widget _buildMobileBottomBar(BuildContext context) {
@@ -339,6 +375,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildCapsuleNavItem(int index, IconData activeIcon, IconData inactiveIcon, String label) {
     final bool isSelected = _currentIndex == index;
+    final int unread = index == 1
+        ? context.watch<ChatNotificationProvider>().totalUnread
+        : 0;
     return InkWell(
       onTap: () => _onTabTapped(index),
       borderRadius: BorderRadius.circular(16),
@@ -352,10 +391,42 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              isSelected ? activeIcon : inactiveIcon,
-              color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
-              size: 18,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  isSelected ? activeIcon : inactiveIcon,
+                  color: isSelected ? AppTheme.darkForest : AppTheme.textMuted,
+                  size: 18,
+                ),
+                if (unread > 0)
+                  Positioned(
+                    top: -5,
+                    right: -7,
+                    child: AnimatedScale(
+                      scale: 1.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          unread > 99 ? '99+' : '$unread',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(

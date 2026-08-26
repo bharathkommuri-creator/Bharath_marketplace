@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../services/location_service.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/category_selector.dart';
 import 'widgets/how_it_works_banner.dart';
 import 'widgets/listing_card.dart';
+import 'widgets/location_picker_modal.dart';
 import 'widgets/marketplace_footer.dart';
 
 class MarketplaceFeedScreen extends StatefulWidget {
@@ -17,19 +19,6 @@ class MarketplaceFeedScreen extends StatefulWidget {
 
 class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
   final TextEditingController _searchController = TextEditingController();
-  String _selectedCity = 'All Cities';
-
-  final List<String> _cities = const [
-    'All Cities',
-    'Hyderabad',
-    'Goa',
-    'Jaipur',
-    'Munnar',
-    'Vijayawada',
-    'Warangal',
-    'Bangalore',
-    'Mumbai',
-  ];
 
   @override
   void dispose() {
@@ -44,13 +33,9 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
     final isDesktop = MediaQuery.of(context).size.width >= 768;
     final screenWidth = MediaQuery.of(context).size.width;
 
-    var filteredListings = marketplace.filteredListings;
-    if (_selectedCity != 'All Cities') {
-      filteredListings = filteredListings
-          .where((l) =>
-              l.booking.location.toLowerCase().contains(_selectedCity.toLowerCase()))
-          .toList();
-    }
+    final filteredListings = marketplace.filteredListings;
+    final userLoc = marketplace.userLocation;
+    final isAll = marketplace.isAllLocations;
 
     final double horizontalPadding = screenWidth > 1200 ? (screenWidth - 1200) / 2 : 16.0;
 
@@ -83,22 +68,28 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                 ],
               ),
               actions: [
-                InkWell(
-                  onTap: () => authProvider.logout(),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 14),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.red.shade600,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.logout_rounded, size: 14, color: Colors.white),
-                        SizedBox(width: 4),
-                        Text('Logout', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                      ],
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () async {
+                      await authProvider.logout();
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade600,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.logout_rounded, size: 14, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text('Logout', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -131,21 +122,22 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Available Deals',
+                      'Explore Booking Resales with Big Discounts',
                       style: TextStyle(
-                        fontSize: isDesktop ? 28 : 20,
+                        fontSize: isDesktop ? 26 : 19,
                         fontWeight: FontWeight.w900,
                         color: Colors.white,
                         letterSpacing: -0.5,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
-                      'Connect with Service Providers & Original Buyers to claim hotel, venue & event.',
+                      'Grab non-refundable hotel & venue reservations and pre-paid services from genuine sellers across India.',
                       style: TextStyle(
-                        fontSize: isDesktop ? 14 : 12.5,
-                        color: Colors.white.withOpacity(0.9),
+                        fontSize: isDesktop ? 13.5 : 12,
+                        color: Colors.white.withOpacity(0.92),
                         fontWeight: FontWeight.w500,
+                        height: 1.4,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -155,9 +147,9 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                       spacing: 10,
                       runSpacing: 8,
                       children: [
-                        _buildHeroStatPill('✓ 100% Host Verified'),
-                        _buildHeroStatPill('⚡ 3-Party Escrow Transfer'),
-                        _buildHeroStatPill('💰 ₹35,000 Avg. Saved'),
+                        _buildHeroStatPill('🏨 Call Property / Host Directly'),
+                        _buildHeroStatPill('💬 Chat & Negotiate Directly'),
+                        _buildHeroStatPill('🎉 Big Savings on Every Deal'),
                       ],
                     ),
                   ],
@@ -166,89 +158,120 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
 
-          // City Selector + Search Bar Row
+          // OLX-style Location Bar (Pill + Search)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6.0),
-              child: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.borderLight, width: 1.2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.darkForest.withOpacity(0.04),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Location Pill + Search Bar Row (Desktop & Mobile Adaptive)
+                  if (isDesktop)
+                    Row(
+                      children: [
+                        // OLX Location Pill
+                        const OlxLocationPill(),
+                        const SizedBox(width: 12),
+                        // Search Bar
+                        Expanded(child: _buildSearchBar(marketplace)),
+                      ],
+                    )
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const OlxLocationPill(),
+                        const SizedBox(height: 10),
+                        _buildSearchBar(marketplace),
+                      ],
                     ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    // City Dropdown Pill
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _selectedCity,
-                          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppTheme.textDark),
-                          items: _cities.map((city) {
-                            return DropdownMenuItem(
-                              value: city,
+
+                  const SizedBox(height: 12),
+
+                  // Horizontal Quick City Chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        // "All India" Chip
+                        GestureDetector(
+                          onTap: () => marketplace.setAllLocations(),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            margin: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: isAll ? AppTheme.primaryGreen : Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: isAll ? AppTheme.primaryGreen : AppTheme.borderLight,
+                                width: 1.3,
+                              ),
+                              boxShadow: isAll
+                                  ? [BoxShadow(color: AppTheme.primaryGreen.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 2))]
+                                  : [],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.public_rounded, size: 13, color: isAll ? Colors.white : AppTheme.textMuted),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'All India',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: isAll ? Colors.white : AppTheme.textDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Popular Cities Chips
+                        ...LocationService.popularLocations.map((loc) {
+                          final isSelected = !isAll &&
+                              userLoc.city.toLowerCase() == loc.city.toLowerCase();
+                          return GestureDetector(
+                            onTap: () => marketplace.setUserLocation(loc),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: isSelected ? AppTheme.primaryGreen : Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isSelected ? AppTheme.primaryGreen : AppTheme.borderLight,
+                                  width: 1.3,
+                                ),
+                                boxShadow: isSelected
+                                    ? [BoxShadow(color: AppTheme.primaryGreen.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 2))]
+                                    : [],
+                              ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.location_on, size: 15, color: Colors.redAccent),
+                                  Icon(Icons.location_on_rounded, size: 13, color: isSelected ? Colors.white : const Color(0xFF3B82F6)),
                                   const SizedBox(width: 5),
                                   Text(
-                                    city,
-                                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                                    loc.city,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: isSelected ? Colors.white : AppTheme.textDark,
+                                    ),
                                   ),
                                 ],
                               ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) setState(() => _selectedCity = val);
-                          },
-                        ),
-                      ),
+                            ),
+                          );
+                        }),
+                      ],
                     ),
-
-                    const SizedBox(width: 8),
-
-                    // Search Input Field
-                    Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (val) => marketplace.setSearchQuery(val),
-                        decoration: InputDecoration(
-                          hintText: 'Search hotels, venues, photography, catering, or locations...',
-                          hintStyle: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
-                          prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.primaryGreen, size: 20),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 16),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    marketplace.setSearchQuery('');
-                                  },
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -269,20 +292,38 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
 
-          // Section Header: Available Resale Listings
+          // Section Header: Location-based Recommendations (OLX style)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Available Resale Listings Across Categories',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textDark,
-                      letterSpacing: -0.3,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Icon(
+                          isAll ? Icons.recommend_rounded : Icons.location_on_rounded,
+                          color: isAll ? AppTheme.primaryGreen : const Color(0xFF3B82F6),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            isAll
+                                ? 'Fresh Recommendations Across India'
+                                : 'Recommended in ${userLoc.displayName}',
+                            style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textDark,
+                              letterSpacing: -0.3,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   Container(
@@ -293,7 +334,7 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                       border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                     ),
                     child: Text(
-                      '${filteredListings.length} Deals Available',
+                      '${filteredListings.length} Deals',
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
@@ -310,21 +351,47 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
           filteredListings.isEmpty
               ? SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 40.0),
-                    child: const Center(
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 30.0),
+                    child: Center(
                       child: Column(
                         children: [
-                          Icon(Icons.search_off_rounded, size: 48, color: AppTheme.textMuted),
-                          SizedBox(height: 12),
-                          Text(
-                            'No resale bookings found matching your search.',
-                            style: TextStyle(color: AppTheme.textDark, fontSize: 15, fontWeight: FontWeight.w700),
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEFF6FF),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(Icons.location_city_rounded, size: 40, color: Color(0xFF3B82F6)),
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 12),
                           Text(
-                            'Try clearing your category or city filters to see all available deals.',
-                            style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+                            isAll
+                                ? 'No resale bookings found matching your search.'
+                                : 'No active resale ads in ${userLoc.city} right now.',
+                            style: const TextStyle(color: AppTheme.textDark, fontSize: 15, fontWeight: FontWeight.w700),
+                            textAlign: TextAlign.center,
                           ),
+                          const SizedBox(height: 6),
+                          Text(
+                            isAll
+                                ? 'Try clearing your category filter or search keywords.'
+                                : 'Switch to "All India" to see all verified hotel, venue & event deals across the country.',
+                            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          if (!isAll)
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.primaryGreen,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              icon: const Icon(Icons.public_rounded, size: 16),
+                              label: const Text('Browse All India Deals', style: TextStyle(fontWeight: FontWeight.bold)),
+                              onPressed: () => marketplace.setAllLocations(),
+                            ),
                         ],
                       ),
                     ),
@@ -356,11 +423,58 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
           SliverToBoxAdapter(
             child: MarketplaceFooter(
               onCitySelected: (city) {
-                setState(() => _selectedCity = city);
+                final loc = LocationService.popularLocations
+                    .where((l) => l.city.toLowerCase() == city.toLowerCase())
+                    .firstOrNull;
+                if (loc != null) {
+                  marketplace.setUserLocation(loc);
+                } else {
+                  marketplace.setUserLocation(LocationItem(city: city, state: 'India'));
+                }
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(MarketplaceProvider marketplace) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.3),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: _searchController,
+        onChanged: (val) => marketplace.setSearchQuery(val),
+        decoration: InputDecoration(
+          hintText: 'Search hotels, venues, events, catering or keywords...',
+          hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+          prefixIcon: const Icon(Icons.search_rounded, color: AppTheme.primaryGreen, size: 20),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          suffixIcon: _searchController.text.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, size: 16),
+                  onPressed: () {
+                    _searchController.clear();
+                    marketplace.setSearchQuery('');
+                  },
+                )
+              : null,
+        ),
       ),
     );
   }

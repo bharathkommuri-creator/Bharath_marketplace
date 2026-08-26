@@ -19,10 +19,10 @@ class HowItWorksBanner extends StatelessWidget {
         children: [
           const Row(
             children: [
-              Icon(Icons.diversity_3_rounded, color: AppTheme.primaryGreen, size: 20),
+              Icon(Icons.connect_without_contact_rounded, color: AppTheme.primaryGreen, size: 20),
               SizedBox(width: 8),
               Text(
-                'How 3-Party Booking Resale Works',
+                'How ResaleHub Connects Parties',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -34,11 +34,11 @@ class HowItWorksBanner extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              _buildStep('1', 'Seller Lists', 'Original buyer uploads cancelled slot'), 
+              _buildStep('1', 'Seller Posts Ad', 'Original buyer lists unused booking'), 
               const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppTheme.textMuted),
-              _buildStep('2', 'Host Verifies', 'Hotel/Venue approves transfer'),
+              _buildStep('2', 'Host Verifies', 'Provider details & policy checked'),
               const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppTheme.textMuted),
-              _buildStep('3', 'Buyer Claims', 'New guest saves up to 50%'),
+              _buildStep('3', 'Direct Connect', 'Buyer & seller connect to handover'),
             ],
           ),
         ],

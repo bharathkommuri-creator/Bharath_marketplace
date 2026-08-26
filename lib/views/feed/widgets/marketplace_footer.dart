@@ -139,11 +139,11 @@ class MarketplaceFooter extends StatelessWidget {
                   runSpacing: 8,
                   alignment: WrapAlignment.center,
                   children: [
-                    _buildTrustBadge('🔒', '256-bit SSL Encrypted'),
-                    _buildTrustBadge('✅', 'RBI-Compliant Escrow'),
-                    _buildTrustBadge('🏆', '10,000+ Verified Transfers'),
+                    _buildTrustBadge('🔒', '256-bit Secure Platform'),
+                    _buildTrustBadge('✅', 'Verified Direct Connection'),
+                    _buildTrustBadge('🏆', '10,000+ Verified Listings'),
                     _buildTrustBadge('⭐', '4.8/5 User Rating'),
-                    _buildTrustBadge('📱', 'UPI & All Cards Accepted'),
+                    _buildTrustBadge('💬', 'Direct Chat & Phone Connect'),
                   ],
                 ),
               ),
@@ -168,7 +168,7 @@ class MarketplaceFooter extends StatelessWidget {
                       spacing: 14,
                       children: [
                         _buildLegalLink('Privacy Policy', () => _showInfoModal(context, 'Privacy Policy', 'ResaleHub adheres to the Digital Personal Data Protection (DPDP) Act. We never sell personal data.')),
-                        _buildLegalLink('Terms of Use', () => _showInfoModal(context, 'Terms of Use', 'By using ResaleHub, you agree to all 3-party transfer escrow and provider re-issuance guidelines.')),
+                        _buildLegalLink('Terms of Use', () => _showInfoModal(context, 'Terms of Use', 'By using ResaleHub, you agree to direct buyer-seller transfer terms and host re-issuance guidelines.')),
                         _buildLegalLink('Cookie Policy', () => _showInfoModal(context, 'Cookie Policy', 'We use essential session cookies to keep you logged in and preserve search filters.')),
                         _buildLegalLink('Grievance Officer', () => _showInfoModal(context, 'Grievance Officer', 'Grievance Officer: Mr. Rajesh Kumar\nEmail: grievance@resalehub.in\nAddress: Hitec City, Hyderabad, 500081')),
                       ],
@@ -210,7 +210,7 @@ class MarketplaceFooter extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          "India's first 3-party verified marketplace for reselling cancelled hotel, venue & event bookings safely.",
+          "India's premier verified marketplace connecting booking sellers directly with buyers and host properties safely.",
           style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8), height: 1.45),
         ),
         const SizedBox(height: 12),
@@ -275,22 +275,22 @@ class MarketplaceFooter extends StatelessWidget {
         _buildFooterLink('❓ How It Works', () => _showInfoModal(
           context,
           '❓ How ResaleHub Works',
-          '1. Seller Lists: Original buyers list non-refundable bookings they cannot use.\n2. 3-Party Chat: Buyer, Seller, and Service Provider connect in verified chat.\n3. Safe Escrow Transfer: Money stays protected until the Hotel/Venue confirms name transfer.',
+          '1. Seller Lists: Original buyers list non-refundable bookings with verified host details.\n2. Private Chat: Buyers message the seller directly in a private 1-to-1 conversation.\n3. Direct Handover: Contact the host/provider to verify and finalize the transfer.',
         )),
         _buildFooterLink('🛡️ Safety Tips', () => _showInfoModal(
           context,
           '🛡️ Safety & Fraud Prevention Tips',
-          '• Always communicate inside ResaleHub''s verified 3-Party Chat.\n• Verify Booking ID directly with the Service Provider.\n• Never pay via unverified personal UPI.',
+          '• Communicate directly with the verified seller.\n• Verify Booking ID directly with the host/service provider desk.\n• Confirm reassignment terms before making payment.',
         )),
         _buildFooterLink('📋 Posting Rules', () => _showInfoModal(
           context,
           '📋 Seller Posting Guidelines',
           '• Genuine Bookings Only: Hold a valid paid booking voucher.\n• Accurate Pricing: State the original price and genuine resale discount.\n• Attach Proof: Legitimate invoice screenshot required.',
         )),
-        _buildFooterLink('💸 Pricing & Fees', () => _showInfoModal(
+        _buildFooterLink('💸 Platform Info', () => _showInfoModal(
           context,
-          '💸 Pricing & Escrow Fees',
-          '• Ad Posting Fee: FREE (₹0)\n• Seller Commission: 0% on basic listings\n• Buyer Protection Escrow: Included seamlessly.',
+          '💸 Platform Info & Free Connection',
+          '• Ad Posting Fee: FREE (₹0)\n• Seller Commission: 0% — 100% Free connection platform for buyers, sellers & providers.',
         )),
         _buildFooterLink('📞 Contact Support', () => _showInfoModal(
           context,

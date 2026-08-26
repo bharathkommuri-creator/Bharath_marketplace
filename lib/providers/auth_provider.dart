@@ -141,6 +141,58 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Send Password Recovery Email
+  Future<bool> sendPasswordReset(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      if (cleanEmail.isEmpty) {
+        throw const AuthException('Please enter your email address.');
+      }
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        cleanEmail,
+        redirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _setFailure(e.message);
+    } catch (e) {
+      _setFailure('Unable to send password reset email. Please try again.');
+    }
+    return false;
+  }
+
+  /// Send Magic Link / Passwordless Sign-In
+  Future<bool> sendMagicLink(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      if (cleanEmail.isEmpty) {
+        throw const AuthException('Please enter your email address.');
+      }
+      await Supabase.instance.client.auth.signInWithOtp(
+        email: cleanEmail,
+        emailRedirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _setFailure(e.message);
+    } catch (e) {
+      _setFailure('Unable to send magic link. Please try again.');
+    }
+    return false;
+  }
+
   /// Production Supabase Logout
   Future<void> logout() async {
     try {
@@ -157,7 +209,21 @@ class AuthProvider extends ChangeNotifier {
 
   void _setFailure(String message) {
     _isLoading = false;
-    _lastError = message;
+    String friendlyMessage = message;
+    
+    if (message.contains('Failed to fetch') || message.contains('ClientException') || message.contains('SocketException')) {
+      friendlyMessage = 'Unable to reach the authentication server. Please check your internet connection or disable ad-blockers for localhost.';
+    } else if (message.toLowerCase().contains('invalid login credentials') || message.toLowerCase().contains('invalid_credentials')) {
+      friendlyMessage = 'Invalid email or password. If you don\'t have an account yet, please tap the "Sign Up" tab above.';
+    } else if (message.toLowerCase().contains('user already registered') || message.toLowerCase().contains('already exists')) {
+      friendlyMessage = 'An account with this email already exists. Please switch to "Log In" above.';
+    } else if (message.toLowerCase().contains('email not confirmed')) {
+      friendlyMessage = 'Please check your email inbox and confirm your account before logging in.';
+    } else if (message.toLowerCase().contains('password should be at least 6')) {
+      friendlyMessage = 'Password must be at least 6 characters long.';
+    }
+
+    _lastError = friendlyMessage;
     notifyListeners();
   }
 

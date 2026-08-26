@@ -181,6 +181,7 @@ class MockDataService {
       TransferChatMessage(
         id: 'm-1',
         listingId: listingId,
+        threadId: '${listingId}_buyer-001',
         senderId: 'seller-001',
         senderName: 'David Miller',
         senderRole: UserRole.seller,
@@ -190,6 +191,7 @@ class MockDataService {
       TransferChatMessage(
         id: 'm-2',
         listingId: listingId,
+        threadId: '${listingId}_buyer-001',
         senderId: 'provider-001',
         senderName: 'Grand Hyatt Maldives',
         senderRole: UserRole.serviceProvider,
@@ -200,6 +202,7 @@ class MockDataService {
       TransferChatMessage(
         id: 'm-3',
         listingId: listingId,
+        threadId: '${listingId}_buyer-001',
         senderId: 'buyer-001',
         senderName: 'Sarah Jenkins',
         senderRole: UserRole.buyer,

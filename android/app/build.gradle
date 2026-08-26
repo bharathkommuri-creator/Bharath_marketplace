@@ -6,9 +6,8 @@ plugins {
 
 android {
     namespace = "com.example.resale_marketplace"
-    compileSdk = 34
-    ndkVersion = "25.1.8937393"
-
+    compileSdk = 36
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -21,8 +20,8 @@ android {
 
     defaultConfig {
         applicationId = "com.example.resale_marketplace"
-        minSdk = 21
-        targetSdk = 34
+        minSdk = flutter.minSdkVersion
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -30,6 +29,8 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.debug
+            minifyEnabled = false
+            shrinkResources = false
         }
     }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../models/resale_listing.dart';
 import '../../../theme/app_theme.dart';
+import '../../common/share_ad_modal.dart';
 import '../../detail/booking_detail_screen.dart';
 
 class ListingCard extends StatefulWidget {
@@ -52,6 +53,7 @@ class _ListingCardState extends State<ListingCard> {
             Navigator.push(
               context,
               MaterialPageRoute(
+                settings: RouteSettings(name: '/ad?id=${listing.id}'),
                 builder: (_) => BookingDetailScreen(listing: listing),
               ),
             );
@@ -176,6 +178,38 @@ class _ListingCardState extends State<ListingCard> {
                       ),
                     ),
                   ),
+
+                  // Quick Share Button
+                  Positioned(
+                    bottom: 8,
+                    right: 8,
+                    child: Tooltip(
+                      message: 'Share Ad',
+                      child: InkWell(
+                        onTap: () => ShareAdModal.show(context, listing: listing),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.92),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.12),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.share_rounded,
+                            size: 13,
+                            color: AppTheme.darkForest,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
 
@@ -186,75 +220,30 @@ class _ListingCardState extends State<ListingCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Title
-                    Text(
-                      listing.booking.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Location
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textMuted),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            listing.booking.location,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-
-                    // Event Date
-                    Row(
-                      children: [
-                        const Icon(Icons.calendar_today_outlined, size: 13, color: AppTheme.primaryGreen),
-                        const SizedBox(width: 4),
-                        Text(
-                          DateFormat('EEE, MMM dd, yyyy').format(listing.booking.eventDate),
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.darkForest,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const Divider(height: 18, color: AppTheme.borderLight),
-
-                    // Pricing & Savings Row
+                    // Price & Savings Row
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
                           children: [
-                            Text(
-                              currencyFormatter.format(listing.booking.originalPrice),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppTheme.textMuted,
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
                             Text(
                               currencyFormatter.format(listing.resalePrice),
                               style: const TextStyle(
-                                fontSize: 17,
+                                fontSize: 18,
                                 fontWeight: FontWeight.w900,
-                                color: AppTheme.primaryGreen,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              currencyFormatter.format(listing.booking.originalPrice),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.textMuted,
+                                decoration: TextDecoration.lineThrough,
                               ),
                             ),
                           ],
@@ -262,19 +251,91 @@ class _ListingCardState extends State<ListingCard> {
 
                         // Buyer Savings Tag
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                           decoration: BoxDecoration(
                             color: AppTheme.lightMintBg,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(6),
                             border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                           ),
                           child: Text(
                             'Save \$${listing.buyerSavings.toInt()}',
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                               color: AppTheme.darkForest,
                             ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+
+                    // Title
+                    Text(
+                      listing.booking.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+
+                    // Provider / Host
+                    Row(
+                      children: [
+                        const Icon(Icons.business_rounded, size: 13, color: AppTheme.textMuted),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            listing.booking.providerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
+                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                    const SizedBox(height: 8),
+
+                    // OLX Bottom Row: Location on Left & Date on Right
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // Location with Pin
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const Icon(Icons.location_on_rounded, size: 13, color: Color(0xFF3B82F6)),
+                              const SizedBox(width: 3),
+                              Expanded(
+                                child: Text(
+                                  listing.booking.location,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF475569),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Event Date
+                        Text(
+                          DateFormat('MMM dd').format(listing.booking.eventDate),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.textMuted,
                           ),
                         ),
                       ],

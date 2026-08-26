@@ -250,7 +250,13 @@ class PublicProfileScreen extends StatelessWidget {
 
   Widget _buildListingCard(BuildContext context, ResaleListing listing, NumberFormat currency) {
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => BookingDetailScreen(listing: listing))),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          settings: RouteSettings(name: '/ad?id=${listing.id}'),
+          builder: (_) => BookingDetailScreen(listing: listing),
+        ),
+      ),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),

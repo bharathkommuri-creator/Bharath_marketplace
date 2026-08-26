@@ -74,7 +74,16 @@ class _TriPartyChatState extends State<TriPartyChat> {
 
     try {
       // sendMessage() does both optimistic update + Supabase persist.
-      transferProvider.sendMessage(widget.listing.id, profile, text);
+      final listingId = widget.listing.id;
+      final buyerId = profile.id; // treat sender as buyer in this legacy path
+      final threadId = '${listingId}_$buyerId';
+      transferProvider.sendMessage(
+        listingId: listingId,
+        threadId: threadId,
+        buyerId: buyerId,
+        sender: profile,
+        text: text,
+      );
       _scrollToBottom();
     } catch (e) {
       if (mounted) {
@@ -149,7 +158,7 @@ class _TriPartyChatState extends State<TriPartyChat> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Secure channel between Service Provider, Seller, and Buyer to confirm reservation transfer.',
+            'Direct channel between Buyer, Seller, and Service Provider to coordinate the booking handover.',
             style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
           ),
           const Divider(height: 24, color: AppTheme.borderLight),

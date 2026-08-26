@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../services/location_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_theme.dart';
 import '../feed/marketplace_feed_screen.dart';
@@ -257,7 +258,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                               ),
                               SizedBox(height: 2),
                               Text(
-                                'Resell your cancelled or unused booking safely with direct contact & 3-party escrow.',
+                                'Resell your cancelled or unused booking safely with direct buyer contact & host verification.',
                                 style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
                               ),
                             ],
@@ -294,103 +295,120 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Row 1: Category & Title
-                    if (isDesktop)
-                      Row(
+                    // Section 1: Basic Listing Information
+                    _buildSectionCard(
+                      icon: Icons.bookmark_added_rounded,
+                      title: '1. Basic Listing Information',
+                      subtitle: 'Select the category and set a descriptive title for your deal.',
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(flex: 3, child: _buildCategoryDropdown()),
-                          const SizedBox(width: 16),
-                          Expanded(flex: 5, child: _buildTitleField()),
+                          if (isDesktop)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 3, child: _buildCategoryDropdown()),
+                                const SizedBox(width: 16),
+                                Expanded(flex: 5, child: _buildTitleField()),
+                              ],
+                            )
+                          else ...[
+                            _buildCategoryDropdown(),
+                            const SizedBox(height: 16),
+                            _buildTitleField(),
+                          ],
+                          const SizedBox(height: 16),
+                          _buildDatePicker(context),
                         ],
-                      )
-                    else ...[
-                      _buildCategoryDropdown(),
-                      const SizedBox(height: 16),
-                      _buildTitleField(),
-                    ],
-                    const SizedBox(height: 16),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
 
-                    // Row 2: Service Provider Name & Provider Phone Number
-                    if (isDesktop)
-                      Row(
+                    // Section 2: Service Provider / Host Details (Mandatory)
+                    _buildSectionCard(
+                      icon: Icons.business_rounded,
+                      title: '2. Service Provider & Host Details',
+                      subtitle: 'Mandatory details required for buyers to verify the reservation directly with the host.',
+                      isHighlighted: true,
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _buildProviderField()),
-                          const SizedBox(width: 16),
-                          Expanded(child: _buildProviderPhoneField()),
+                          if (isDesktop)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: _buildProviderField()),
+                                const SizedBox(width: 16),
+                                Expanded(child: _buildProviderPhoneField()),
+                              ],
+                            )
+                          else ...[
+                            _buildProviderField(),
+                            const SizedBox(height: 16),
+                            _buildProviderPhoneField(),
+                          ],
+                          const SizedBox(height: 16),
+                          _buildLocationField(),
                         ],
-                      )
-                    else ...[
-                      _buildProviderField(),
-                      const SizedBox(height: 16),
-                      _buildProviderPhoneField(),
-                    ],
-                    const SizedBox(height: 16),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
 
-                    // Row 3: Location & Reservation Date
-                    if (isDesktop)
-                      Row(
+                    // Section 3: Pricing & Deposit
+                    _buildSectionCard(
+                      icon: Icons.payments_rounded,
+                      title: '3. Pricing & Savings',
+                      subtitle: 'State your original booking cost and your discounted asking price.',
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: _buildLocationField()),
-                          const SizedBox(width: 16),
-                          Expanded(child: _buildDatePicker(context)),
-                        ],
-                      )
-                    else ...[
-                      _buildLocationField(),
-                      const SizedBox(height: 16),
-                      _buildDatePicker(context),
-                    ],
-                    const SizedBox(height: 16),
-
-                    // Row 4: Deposit Paid, Original Price & Resale Price
-                    if (isDesktop)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _buildDepositField()),
-                          const SizedBox(width: 16),
-                          Expanded(child: _buildOriginalPriceField()),
-                          const SizedBox(width: 16),
-                          Expanded(child: _buildResalePriceField()),
-                        ],
-                      )
-                    else ...[
-                      _buildDepositField(),
-                      const SizedBox(height: 16),
-                      _buildOriginalPriceField(),
-                      const SizedBox(height: 16),
-                      _buildResalePriceField(),
-                    ],
-                    const SizedBox(height: 12),
-
-                    // Calculated Discount Tag Preview
-                    if (_calculatedDiscount > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.lightMintBg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.local_offer_rounded, color: AppTheme.primaryGreen, size: 18),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
-                              style: const TextStyle(
-                                color: AppTheme.primaryGreen,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                          if (isDesktop)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: _buildOriginalPriceField()),
+                                const SizedBox(width: 16),
+                                Expanded(child: _buildDepositField()),
+                                const SizedBox(width: 16),
+                                Expanded(child: _buildResalePriceField()),
+                              ],
+                            )
+                          else ...[
+                            _buildOriginalPriceField(),
+                            const SizedBox(height: 16),
+                            _buildDepositField(),
+                            const SizedBox(height: 16),
+                            _buildResalePriceField(),
+                          ],
+                          if (_calculatedDiscount > 0) ...[
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: AppTheme.lightMintBg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.local_offer_rounded, color: AppTheme.primaryGreen, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryGreen,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ),
+                        ],
                       ),
-                    const SizedBox(height: 16),
+                    ),
+                    const SizedBox(height: 20),
 
                     // Description Tab / Field
                     _buildDescriptionField(),
@@ -520,6 +538,74 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   // --- Sub-widgets for Form Fields ---
 
+  Widget _buildSectionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget child,
+    bool isHighlighted = false,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isHighlighted ? const Color(0xFFF0FDF4) : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isHighlighted ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
+          width: isHighlighted ? 1.5 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: isHighlighted ? AppTheme.primaryGreen : AppTheme.lightMintBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: isHighlighted ? Colors.white : AppTheme.primaryGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: isHighlighted ? const Color(0xFF14532D) : AppTheme.darkForest,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isHighlighted ? const Color(0xFF166534) : AppTheme.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryDropdown() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,18 +653,26 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Service Provider / Host', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        RichText(
+          text: const TextSpan(
+            text: 'Property / Service Name ',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+            children: [
+              TextSpan(text: '*', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
         const SizedBox(height: 6),
         TextFormField(
           controller: _providerController,
           decoration: InputDecoration(
-            hintText: 'e.g. Taj Hotel & Resort / Royal Palace Venue',
+            hintText: 'e.g. Taj Hotel & Resort / Grand Palace Banquets',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
             prefixIcon: const Icon(Icons.business_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          validator: (v) => v == null || v.trim().isEmpty ? 'Provider name required' : null,
+          validator: (v) => v == null || v.trim().isEmpty ? 'Property / Service name is required' : null,
         ),
       ],
     );
@@ -588,14 +682,22 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Provider Phone Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        RichText(
+          text: const TextSpan(
+            text: 'Host / Provider Contact Phone ',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+            children: [
+              TextSpan(text: '*', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            ],
+          ),
+        ),
         const SizedBox(height: 6),
         TextFormField(
           controller: _providerPhoneController,
           keyboardType: TextInputType.phone,
           maxLength: 20,
           decoration: InputDecoration(
-            hintText: 'e.g. +91 98765 43210 (Host desk / Helpline)',
+            hintText: 'e.g. +91 98765 43210 (Front desk / Reservation Helpline)',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
             prefixIcon: const Icon(Icons.phone_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -603,9 +705,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             counterText: '',
           ),
           validator: (v) {
-            if (v == null || v.trim().isEmpty) return null; // optional
+            if (v == null || v.trim().isEmpty) {
+              return 'Host / Provider phone number is required';
+            }
             final cleaned = v.trim().replaceAll(RegExp(r'[\s\-\(\)\+]'), '');
-            if (cleaned.isNotEmpty && !RegExp(r'^\d{7,15}$').hasMatch(cleaned)) {
+            if (!RegExp(r'^\d{7,15}$').hasMatch(cleaned)) {
               return 'Enter a valid phone number (7–15 digits)';
             }
             return null;
@@ -616,21 +720,134 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   }
 
   Widget _buildLocationField() {
+    final popularCities = [
+      'Hyderabad, Telangana', 'Bangalore, Karnataka', 'Mumbai, Maharashtra',
+      'Delhi NCR', 'Goa', 'Chennai, Tamil Nadu', 'Pune, Maharashtra',
+      'Jaipur, Rajasthan', 'Kolkata, West Bengal', 'Ahmedabad, Gujarat',
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Location (City / State)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
-        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.location_on_rounded, color: AppTheme.primaryGreen, size: 16),
+                SizedBox(width: 6),
+                Text('Location (City / State / Area)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+              ],
+            ),
+            InkWell(
+              onTap: () async {
+                final loc = await LocationService.detectUserLocation();
+                setState(() => _locationController.text = loc.cityState);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('✓ Detected: ${loc.cityState}'),
+                      backgroundColor: AppTheme.primaryGreen,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                }
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.my_location_rounded, size: 12, color: Color(0xFF2563EB)),
+                    SizedBox(width: 4),
+                    Text(
+                      'Use Current Location',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+
+        // City Quick-Pick Chips (OLX style)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: popularCities.map((city) {
+            final isSelected = _locationController.text.trim() == city ||
+                _locationController.text.trim().startsWith(city.split(',').first);
+            return InkWell(
+              onTap: () => setState(() => _locationController.text = city),
+              borderRadius: BorderRadius.circular(20),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppTheme.primaryGreen : const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected ? AppTheme.primaryGreen : AppTheme.borderLight,
+                    width: 1.3,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.location_city_rounded,
+                      size: 12,
+                      color: isSelected ? Colors.white : AppTheme.textMuted,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      city,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isSelected ? Colors.white : AppTheme.textDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+
+        const SizedBox(height: 10),
+        const Row(
+          children: [
+            Expanded(child: Divider(color: AppTheme.borderLight)),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10),
+              child: Text('or type your area', style: TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+            ),
+            Expanded(child: Divider(color: AppTheme.borderLight)),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Manual location text input
         TextFormField(
           controller: _locationController,
+          onChanged: (_) => setState(() {}), // rebuild chips to reflect selected
           decoration: InputDecoration(
-            hintText: 'e.g. Goa, Hyderabad, Mumbai, Bangalore',
-            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-            prefixIcon: const Icon(Icons.location_on_outlined, color: AppTheme.primaryGreen, size: 20),
+            hintText: 'e.g. Banjara Hills, Hyderabad or Candolim, Goa',
+            hintStyle: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.edit_location_alt_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          validator: (v) => v == null || v.trim().isEmpty ? 'Location required' : null,
+          validator: (v) => v == null || v.trim().isEmpty ? 'Location is required' : null,
         ),
       ],
     );

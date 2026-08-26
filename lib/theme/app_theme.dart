@@ -77,7 +77,7 @@ class AppTheme {
           borderSide: const BorderSide(color: primaryGreen, width: 2),
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: cardWhite,
         elevation: 2,
         shadowColor: primaryGreen.withOpacity(0.08),

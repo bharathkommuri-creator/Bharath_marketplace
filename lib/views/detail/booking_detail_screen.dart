@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/profile.dart';
 import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
-import '../../providers/transfer_provider.dart';
 import '../../theme/app_theme.dart';
+import '../chats/chat_detail_screen.dart';
 import '../feed/marketplace_feed_screen.dart';
+import '../common/share_ad_modal.dart';
 import '../my_ads/widgets/delete_ad_dialog.dart';
 import '../profile/public_profile_screen.dart';
-import 'widgets/tri_party_chat.dart';
-import 'widgets/tri_party_status_stepper.dart';
+import '../seller/edit_listing_screen.dart';
 
 class BookingDetailScreen extends StatelessWidget {
   final ResaleListing listing;
@@ -39,81 +41,269 @@ class BookingDetailScreen extends StatelessWidget {
     }
   }
 
-  void _showContactDialog(BuildContext context, String name, String phone, String role) {
+  void _showProviderContactDialog(BuildContext context, ResaleListing listing) {
+    final phone = listing.booking.providerPhone.isNotEmpty
+        ? listing.booking.providerPhone
+        : '+91 98765 43210';
+    final providerName = listing.booking.providerName.isNotEmpty
+        ? listing.booking.providerName
+        : 'Service Provider / Host';
+    final location = listing.booking.location.isNotEmpty
+        ? listing.booking.location
+        : 'Location Not Specified';
+    final category = listing.booking.category;
+    final dateStr = DateFormat('EEE, MMM dd, yyyy').format(listing.booking.eventDate);
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
         title: Row(
           children: [
-            const Icon(Icons.phone_in_talk_rounded, color: AppTheme.primaryGreen, size: 24),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Contact $name',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Role: $role',
-              style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
-            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: AppTheme.lightMintBg,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
               ),
-              child: Row(
+              child: const Icon(Icons.business_rounded, color: AppTheme.primaryGreen, size: 22),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.phone_rounded, color: AppTheme.primaryGreen, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SelectableText(
-                      phone.isNotEmpty ? phone : '+91 98765 43210 (Host Desk)',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.darkForest),
-                    ),
+                  Text(
+                    'Host & Service Provider Details',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Direct contact for booking verification',
+                    style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            const Text(
-              'Tip: You can also verify booking details and complete the official name transfer in the 3-Party Chat room below.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted, height: 1.4),
-            ),
           ],
         ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Property / Business Name Banner (Mandatory)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryGreen,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            category.toUpperCase(),
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.verified_rounded, size: 14, color: AppTheme.primaryGreen),
+                        const SizedBox(width: 3),
+                        const Text(
+                          'Verified Property / Host',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      providerName,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF14532D),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFF166534)),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            location,
+                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF166534), fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Phone Number Box (Mandatory with Copy & Call)
+              const Text(
+                'HOST DESK / CONTACT PHONE',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.textMuted, letterSpacing: 0.5),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppTheme.cardWhite,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.borderLight),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.phone_rounded, color: AppTheme.primaryGreen, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SelectableText(
+                        phone,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.darkForest),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.primaryGreen),
+                      tooltip: 'Copy Number',
+                      splashRadius: 18,
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: phone));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Phone number copied to clipboard!'),
+                            duration: Duration(seconds: 2),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Booking Context Summary
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  children: [
+                    _buildDialogInfoRow('Listing Title', listing.booking.title),
+                    const SizedBox(height: 6),
+                    _buildDialogInfoRow('Original Booker', listing.sellerName),
+                    const SizedBox(height: 6),
+                    _buildDialogInfoRow('Reservation Date', dateStr),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Helpful verification guidance tip
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.lightbulb_outline_rounded, size: 16, color: Color(0xFF92400E)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'What to ask the host:\n• Verify booking listed by ${listing.sellerName}\n• Confirm reservation date ($dateStr)\n• Confirm name change / handover policy',
+                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.35),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
         actions: [
-          ElevatedButton(
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close', style: TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryGreen,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            icon: const Icon(Icons.call_rounded, size: 16),
+            label: const Text('Call Host Now', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+            onPressed: () async {
+              final uri = Uri.parse('tel:${phone.replaceAll(RegExp(r'[^\d+]'), '')}');
+              if (await canLaunchUrl(uri)) {
+                await launchUrl(uri);
+              } else {
+                Clipboard.setData(ClipboardData(text: phone));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(content: Text('Phone copied: $phone')),
+                  );
+                }
+              }
+            },
           ),
         ],
       ),
     );
   }
 
+  Widget _buildDialogInfoRow(String label, String val) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted)),
+        Flexible(
+          child: Text(
+            val,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
-    final transferProvider = Provider.of<TransferProvider>(context);
-
-    // Retrieve active step from live Provider state
-    final currentStep = transferProvider.getStepForListing(listing.id);
+    final marketplace = Provider.of<MarketplaceProvider>(context);
+    final liveListing = marketplace.allListings.firstWhere(
+      (l) => l.id == this.listing.id,
+      orElse: () => this.listing,
+    );
+    final listing = liveListing;
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
     final isOwner = authProvider.currentProfile != null && authProvider.currentProfile!.id == listing.sellerId;
 
@@ -167,7 +357,47 @@ class BookingDetailScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          if (isOwner)
+          // Share Ad Button
+          Padding(
+            padding: const EdgeInsets.only(right: 8.0),
+            child: IconButton(
+              tooltip: 'Share Ad',
+              icon: Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppTheme.lightMintBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                ),
+                child: const Icon(Icons.share_rounded, color: AppTheme.primaryGreen, size: 18),
+              ),
+              onPressed: () => ShareAdModal.show(context, listing: listing),
+            ),
+          ),
+          if (isOwner) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 8.0),
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEFF6FF),
+                  foregroundColor: const Color(0xFF2563EB),
+                  elevation: 0,
+                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                ),
+                icon: const Icon(Icons.edit_rounded, size: 16),
+                label: const Text('Edit Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => EditListingScreen(listing: listing),
+                    ),
+                  );
+                },
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(right: 14.0),
               child: ElevatedButton.icon(
@@ -184,6 +414,7 @@ class BookingDetailScreen extends StatelessWidget {
                 onPressed: () => _handleDelete(context, authProvider.currentProfile!.id),
               ),
             ),
+          ],
         ],
       ),
       body: Center(
@@ -276,17 +507,29 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
 
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on_outlined, size: 16, color: AppTheme.textMuted),
-                          const SizedBox(width: 4),
-                          Text(
-                            listing.booking.location,
-                            style: const TextStyle(fontSize: 14, color: AppTheme.textMuted),
-                          ),
-                        ],
+                      // Location Badge (OLX style)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.location_on_rounded, size: 16, color: Color(0xFF2563EB)),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                listing.booking.location,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E40AF)),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
 
                       // Seller info row (clickable profile link)
                       GestureDetector(
@@ -329,6 +572,30 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 18),
 
+                      // Connection Platform Notice Banner
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDF4),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFBBF7D0)),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.connect_without_contact_rounded, color: AppTheme.primaryGreen, size: 20),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'ResaleHub is a direct connection platform connecting buyers, sellers, and service providers. No payments are collected on this app — communicate directly with the parties to verify and finalize the booking handover.',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF14532D), height: 1.45),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
                       // Pricing & Savings Breakdown Box
                       Container(
                         padding: const EdgeInsets.all(18),
@@ -367,7 +634,8 @@ class BookingDetailScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text('Resale Asking Price:', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textDark)),
-                                    Text('You save ${currency.format(listing.buyerSavings)}',
+                                    const Text('(Settle directly with seller)', style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
+                                    Text('Save ${currency.format(listing.buyerSavings)} off original',
                                         style: const TextStyle(fontSize: 12, color: AppTheme.primaryGreen, fontWeight: FontWeight.bold)),
                                   ],
                                 ),
@@ -408,16 +676,24 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
 
-                      // 3-Party Transfer Stepper
-                      TriPartyStatusStepper(currentStep: currentStep),
-                      const SizedBox(height: 24),
-
-                      // Integrated 3-Party Chat Stream
-                      TriPartyChat(listing: listing),
-                      const SizedBox(height: 24),
-
-                      // Dynamic 3-Party Action Button
-                      _buildActionButton(context, authProvider, transferProvider, currentStep),
+                      // Share Button Box
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppTheme.darkForest,
+                            side: const BorderSide(color: AppTheme.borderLight, width: 1.2),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.share_rounded, size: 18, color: AppTheme.primaryGreen),
+                          label: const Text(
+                            'Share This Deal with Friends',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () => ShareAdModal.show(context, listing: listing),
+                        ),
+                      ),
                       const SizedBox(height: 40),
                     ],
                   ),
@@ -433,7 +709,7 @@ class BookingDetailScreen extends StatelessWidget {
   Widget _buildDescriptionCard(ResaleListing listing) {
     final desc = listing.booking.description.isNotEmpty
         ? listing.booking.description
-        : 'Confirmed non-refundable booking reassignment for ${listing.booking.title}. Contact the seller and service provider directly in the 3-party chat for room details, check-in instructions, and name transfer approval.';
+        : 'Confirmed non-refundable booking reassignment for ${listing.booking.title}. Contact the seller directly to arrange the booking transfer. Host contact details are provided above for direct verification.';
 
     return Container(
       width: double.infinity,
@@ -564,10 +840,28 @@ class BookingDetailScreen extends StatelessWidget {
                           icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppTheme.primaryGreen),
                           label: const Text('Chat with Seller', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen)),
                           onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Use the 3-Party Chat room below to communicate directly with the Seller and Host.'),
-                                duration: Duration(seconds: 3),
+                            final auth = Provider.of<AuthProvider>(context, listen: false);
+                            final currentUserId = auth.currentProfile?.id ?? '';
+                            if (currentUserId == listing.sellerId) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('This is your own listing.'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                              return;
+                            }
+                            final threadId = '${listing.id}_$currentUserId';
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                settings: RouteSettings(name: '/chat?id=${listing.id}'),
+                                builder: (_) => ChatDetailScreen(
+                                  listing: listing,
+                                  threadId: threadId,
+                                  buyerId: currentUserId,
+                                  otherUserName: listing.sellerName,
+                                ),
                               ),
                             );
                           },
@@ -628,12 +922,7 @@ class BookingDetailScreen extends StatelessWidget {
                           ),
                           icon: const Icon(Icons.phone_rounded, size: 14),
                           label: const Text('Call Host / Desk', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                          onPressed: () => _showContactDialog(
-                            context,
-                            listing.booking.providerName,
-                            providerPhone,
-                            'Service Provider / Host Desk',
-                          ),
+                          onPressed: () => _showProviderContactDialog(context, listing),
                         ),
                       ),
                     ],
@@ -673,131 +962,5 @@ class BookingDetailScreen extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Widget _buildActionButton(
-    BuildContext context,
-    AuthProvider authProvider,
-    TransferProvider transferProvider,
-    TransferStep step,
-  ) {
-    final role = authProvider.currentRole;
-
-    if (step == TransferStep.completed) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppTheme.lightMintBg,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(
-          child: Text(
-            '✓ Transfer Complete - Booking Successfully Reassigned',
-            style: TextStyle(color: AppTheme.primaryGreen, fontWeight: FontWeight.bold, fontSize: 16),
-          ),
-        ),
-      );
-    }
-
-    if (role == UserRole.buyer && step == TransferStep.listed) {
-      return SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton.icon(
-          icon: const Icon(Icons.shopping_cart_checkout_rounded),
-          label: const Text('Buy / Claim Slot Now', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          onPressed: () {
-            final profile = authProvider.currentProfile;
-            if (profile == null) return;
-            try {
-              transferProvider.claimSlot(listing, profile);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Slot claimed! Funds held in 3-party escrow until Provider approves.'),
-                  backgroundColor: AppTheme.primaryGreen,
-                ),
-              );
-            } on UnimplementedError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Not allowed: $e'), backgroundColor: Colors.red),
-              );
-            } on StateError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('State error: $e'), backgroundColor: Colors.orange),
-              );
-            }
-          },
-        ),
-      );
-    }
-
-    if (role == UserRole.serviceProvider && step == TransferStep.claimed) {
-      return SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-          icon: const Icon(Icons.verified_user_rounded),
-          label: const Text('Verify Guest Transfer & Approve', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          onPressed: () {
-            final profile = authProvider.currentProfile;
-            if (profile == null) return;
-            try {
-              transferProvider.providerApprove(listing, profile);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Service Provider approved reservation transfer!'),
-                  backgroundColor: Color(0xFF2563EB),
-                ),
-              );
-            } on UnimplementedError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Unauthorized: $e'), backgroundColor: Colors.red),
-              );
-            } on StateError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('State error: $e'), backgroundColor: Colors.orange),
-              );
-            }
-          },
-        ),
-      );
-    }
-
-    if (role == UserRole.seller && step == TransferStep.providerVerified) {
-      return SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: ElevatedButton.icon(
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
-          icon: const Icon(Icons.lock_open_rounded),
-          label: const Text('Release Slot & Receive Payout', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          onPressed: () {
-            final profile = authProvider.currentProfile;
-            if (profile == null) return;
-            try {
-              transferProvider.sellerComplete(listing, profile);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Payout released! Escrow transfer complete.'),
-                  backgroundColor: Color(0xFFD97706),
-                ),
-              );
-            } on UnimplementedError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Not allowed: $e'), backgroundColor: Colors.red),
-              );
-            } on StateError catch (e) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('State error: $e'), backgroundColor: Colors.orange),
-              );
-            }
-          },
-        ),
-      );
-    }
-
-    return const SizedBox.shrink();
   }
 }

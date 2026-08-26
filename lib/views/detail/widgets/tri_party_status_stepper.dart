@@ -23,10 +23,10 @@ class TriPartyStatusStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = [
-      {'title': '1. Seller Listed', 'subtitle': 'Booking posted'},
-      {'title': '2. Buyer Claimed', 'subtitle': 'Funds in escrow'},
-      {'title': '3. Host Verified', 'subtitle': 'Name updated'},
-      {'title': '4. Completed', 'subtitle': 'Payout released'},
+      {'title': '1. Ad Listed', 'subtitle': 'Booking posted'},
+      {'title': '2. Buyer Connected', 'subtitle': 'Chat initiated'},
+      {'title': '3. Host Verified', 'subtitle': 'Reassignment checked'},
+      {'title': '4. Handover Done', 'subtitle': 'Deal finalized'},
     ];
 
     return Container(
@@ -44,7 +44,7 @@ class TriPartyStatusStepper extends StatelessWidget {
               Icon(Icons.alt_route_rounded, color: AppTheme.primaryGreen, size: 20),
               SizedBox(width: 8),
               Text(
-                '3-Party Transfer Progress',
+                '3-Party Connection & Verification',
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textDark),
               ),
             ],

@@ -42,6 +42,148 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  void _showForgotPasswordDialog(BuildContext context) {
+    final emailController = TextEditingController(text: _loginIdentifierController.text.trim());
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.lock_reset_rounded, color: AppTheme.primaryGreen, size: 24),
+            SizedBox(width: 8),
+            Text('Reset Password', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your email address. We will send a secure password recovery link to your inbox.',
+              style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                hintText: 'name@example.com',
+                prefixIcon: Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              final email = emailController.text.trim();
+              if (email.isEmpty) {
+                _showAuthError('Please enter your email.');
+                return;
+              }
+              Navigator.pop(ctx);
+              final auth = context.read<AuthProvider>();
+              final sent = await auth.sendPasswordReset(email);
+              if (sent && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('✓ Password reset link sent to $email. Please check your inbox.'),
+                    backgroundColor: AppTheme.primaryGreen,
+                    duration: const Duration(seconds: 4),
+                  ),
+                );
+              } else if (context.mounted && auth.lastError != null) {
+                _showAuthError(auth.lastError);
+              }
+            },
+            child: const Text('Send Reset Link', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMagicLinkDialog(BuildContext context) {
+    final emailController = TextEditingController(text: _loginIdentifierController.text.trim());
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.mark_email_read_outlined, color: AppTheme.primaryGreen, size: 24),
+            SizedBox(width: 8),
+            Text('Magic Login Link', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your email address. We will send a one-click login link so you can sign in without a password.',
+              style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                hintText: 'name@example.com',
+                prefixIcon: Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () async {
+              final email = emailController.text.trim();
+              if (email.isEmpty) {
+                _showAuthError('Please enter your email.');
+                return;
+              }
+              Navigator.pop(ctx);
+              final auth = context.read<AuthProvider>();
+              final sent = await auth.sendMagicLink(email);
+              if (sent && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('✓ Magic login link sent to $email. Please check your inbox.'),
+                    backgroundColor: AppTheme.primaryGreen,
+                    duration: const Duration(seconds: 4),
+                  ),
+                );
+              } else if (context.mounted && auth.lastError != null) {
+                _showAuthError(auth.lastError);
+              }
+            },
+            child: const Text('Send Magic Link', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -110,7 +252,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                           Text(
-                            '3-Party Booking Resale Marketplace',
+                            'Verified Booking Resale Marketplace',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppTheme.textMuted,
@@ -239,12 +381,28 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Password / OTP:',
-          style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.darkForest),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Password / OTP:',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.darkForest),
+            ),
+            InkWell(
+              onTap: () => _showForgotPasswordDialog(context),
+              child: const Text(
+                'Forgot Password?',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.primaryGreen,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 6),
         TextField(
@@ -355,6 +513,50 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          height: 44,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.darkForest,
+              side: const BorderSide(color: AppTheme.borderLight),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(Icons.mark_email_read_outlined, size: 18, color: AppTheme.primaryGreen),
+            label: const Text(
+              'Email Me a Magic Login Link',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+            ),
+            onPressed: () => _showMagicLinkDialog(context),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: InkWell(
+            onTap: () => setState(() => _isSignUp = true),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text.rich(
+                TextSpan(
+                  text: "Don't have an account? ",
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                  children: [
+                    TextSpan(
+                      text: "Sign Up here",
+                      style: TextStyle(
+                        color: AppTheme.primaryGreen,
+                        fontWeight: FontWeight.bold,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -434,7 +636,40 @@ class _AuthScreenState extends State<AuthScreen> {
                 Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        Consumer<AuthProvider>(
+          builder: (context, auth, _) {
+            if (auth.lastError == null || auth.lastError!.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.shade300),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline_rounded,
+                      color: Colors.red.shade700, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      auth.lastError!,
+                      style: TextStyle(
+                        color: Colors.red.shade900,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
         SizedBox(
           width: double.infinity,
           height: 48,
@@ -499,6 +734,32 @@ class _AuthScreenState extends State<AuthScreen> {
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: Colors.white),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: InkWell(
+            onTap: () => setState(() => _isSignUp = false),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text.rich(
+                TextSpan(
+                  text: "Already have an account? ",
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                  children: [
+                    TextSpan(
+                      text: "Log In here",
+                      style: TextStyle(
+                        color: AppTheme.primaryGreen,
+                        fontWeight: FontWeight.bold,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
