@@ -30,6 +30,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
   late final TextEditingController _resalePriceController;
   late final TextEditingController _reasonController;
   late final TextEditingController _descriptionController;
+  late final TextEditingController _mapUrlController;
 
   late String _selectedCategory;
   late DateTime _eventDate;
@@ -62,13 +63,14 @@ class _EditListingScreenState extends State<EditListingScreen> {
     _resalePriceController = TextEditingController(text: widget.listing.resalePrice.toStringAsFixed(0));
     _reasonController = TextEditingController(text: widget.listing.cancellationReason);
     _descriptionController = TextEditingController(text: b.description);
+    _mapUrlController = TextEditingController(text: b.mapUrl);
 
     _selectedCategory = _categoryOptions.contains(b.category) ? b.category : 'Hotels';
     _eventDate = b.eventDate.isAfter(DateTime.now())
         ? b.eventDate
         : DateTime.now().add(const Duration(days: 7));
     _currentImageUrl = b.imageUrl;
-    _calculatedDiscount = widget.listing.discountPercentage;
+    _recalculateDiscount();
   }
 
   @override
@@ -82,6 +84,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
     _resalePriceController.dispose();
     _reasonController.dispose();
     _descriptionController.dispose();
+    _mapUrlController.dispose();
     super.dispose();
   }
 
@@ -315,6 +318,8 @@ class _EditListingScreenState extends State<EditListingScreen> {
                           ],
                           const SizedBox(height: 16),
                           _buildLocationField(),
+                          const SizedBox(height: 16),
+                          _buildMapUrlField(),
                         ],
                       ),
                     ),
@@ -360,8 +365,12 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                   const Icon(Icons.local_offer_rounded, color: AppTheme.primaryGreen, size: 18),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Updated Discount: $_calculatedDiscount% OFF',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.primaryGreen),
+                                    'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryGreen,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -372,7 +381,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Description Tab
+                    // Description Tab / Field
                     _buildDescriptionField(),
                     const SizedBox(height: 16),
 
@@ -380,11 +389,11 @@ class _EditListingScreenState extends State<EditListingScreen> {
                     _buildReasonField(),
                     const SizedBox(height: 20),
 
-                    // Photo Section (Existing + Option to Replace)
+                    // Listing Photo Section
                     _buildPhotoSection(),
                     const SizedBox(height: 28),
 
-                    // Submit Update Button
+                    // Update Ad CTA Button
                     SizedBox(
                       width: double.infinity,
                       height: 52,
@@ -395,26 +404,30 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                 height: 20,
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                               )
-                            : const Icon(Icons.check_circle_rounded, size: 20),
+                            : const Icon(Icons.check_circle_outline_rounded, size: 20),
                         label: Text(
-                          _isSaving ? 'Saving Changes...' : 'Save & Update Listing',
+                          _isSaving ? 'Saving Changes...' : 'Save & Update Ad',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primaryGreen,
                           foregroundColor: Colors.white,
-                          elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          elevation: 2,
                         ),
                         onPressed: _isSaving
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
-                                  setState(() => _isSaving = true);
                                   try {
-                                    final seller = context.read<AuthProvider>().currentProfile;
+                                    setState(() => _isSaving = true);
+                                    final auth = Provider.of<AuthProvider>(context, listen: false);
+                                    final seller = auth.currentProfile;
                                     if (seller == null) {
-                                      throw StateError('You must be logged in to edit this ad.');
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Please log in first.')),
+                                      );
+                                      return;
                                     }
 
                                     // If a new photo was picked, upload it to storage
@@ -442,6 +455,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                       providerPhone: _providerPhoneController.text.trim(),
                                       description: _descriptionController.text.trim(),
                                       imageUrl: finalImageUrl,
+                                      mapUrl: _mapUrlController.text.trim(),
                                     );
 
                                     if (!context.mounted) return;
@@ -782,6 +796,35 @@ class _EditListingScreenState extends State<EditListingScreen> {
     );
   }
 
+  Widget _buildMapUrlField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF166534)),
+            SizedBox(width: 4),
+            Text(
+              'Google Maps Location Link (Optional)',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _mapUrlController,
+          decoration: InputDecoration(
+            hintText: 'e.g. https://maps.app.goo.gl/... or paste Google Maps link',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.map_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildDatePicker(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -932,7 +975,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Cancellation / Resale Reason', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Reason for Reselling', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _reasonController,

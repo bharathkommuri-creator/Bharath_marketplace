@@ -21,6 +21,8 @@ class _ListingCardState extends State<ListingCard> {
   Widget build(BuildContext context) {
     final listing = widget.listing;
     final currencyFormatter = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+    final isMobile = MediaQuery.of(context).size.width < 600;
+    final imageHeight = isMobile ? 115.0 : 140.0;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -32,7 +34,7 @@ class _ListingCardState extends State<ListingCard> {
         transform: Matrix4.translationValues(0, _isHovered ? -4 : 0, 0),
         decoration: BoxDecoration(
           color: AppTheme.cardWhite,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(isMobile ? 12 : 16),
           border: Border.all(
             color: _isHovered ? AppTheme.primaryGreen.withOpacity(0.5) : AppTheme.borderLight,
             width: _isHovered ? 1.5 : 1.0,
@@ -66,14 +68,14 @@ class _ListingCardState extends State<ListingCard> {
                 children: [
                   Image.network(
                     listing.booking.imageUrl,
-                    height: 140,
+                    height: imageHeight,
                     width: double.infinity,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
-                      height: 140,
+                      height: imageHeight,
                       color: AppTheme.lightMintBg,
-                      child: const Center(
-                        child: Icon(Icons.hotel_rounded, color: AppTheme.primaryGreen, size: 40),
+                      child: Center(
+                        child: Icon(Icons.hotel_rounded, color: AppTheme.primaryGreen, size: isMobile ? 30 : 40),
                       ),
                     ),
                   ),
@@ -96,13 +98,13 @@ class _ListingCardState extends State<ListingCard> {
 
                   // Discount Badge
                   Positioned(
-                    top: 10,
-                    left: 10,
+                    top: isMobile ? 6 : 10,
+                    left: isMobile ? 6 : 10,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 9, vertical: isMobile ? 2.5 : 4),
                       decoration: BoxDecoration(
                         color: AppTheme.primaryGreen,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(isMobile ? 6 : 8),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withOpacity(0.25),
@@ -112,11 +114,11 @@ class _ListingCardState extends State<ListingCard> {
                         ],
                       ),
                       child: Text(
-                        '-${listing.discountPercentage}% OFF',
-                        style: const TextStyle(
+                        '-${listing.discountPercentage}%',
+                        style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
-                          fontSize: 11,
+                          fontSize: isMobile ? 9.5 : 11,
                           letterSpacing: 0.2,
                         ),
                       ),
@@ -126,10 +128,10 @@ class _ListingCardState extends State<ListingCard> {
                   // Provider Verified Badge
                   if (listing.booking.isVerified)
                     Positioned(
-                      top: 10,
-                      right: 10,
+                      top: isMobile ? 6 : 10,
+                      right: isMobile ? 6 : 10,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 8, vertical: isMobile ? 2.5 : 4),
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.95),
                           borderRadius: BorderRadius.circular(14),
@@ -140,18 +142,20 @@ class _ListingCardState extends State<ListingCard> {
                             ),
                           ],
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(Icons.verified_rounded, color: AppTheme.primaryGreen, size: 13),
-                            SizedBox(width: 3),
-                            Text(
-                              'Verified',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.darkForest,
+                            Icon(Icons.verified_rounded, color: AppTheme.primaryGreen, size: isMobile ? 11 : 13),
+                            if (!isMobile) ...[
+                              const SizedBox(width: 3),
+                              const Text(
+                                'Verified',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.darkForest,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -159,19 +163,19 @@ class _ListingCardState extends State<ListingCard> {
 
                   // Category Chip
                   Positioned(
-                    bottom: 8,
-                    left: 10,
+                    bottom: isMobile ? 5 : 8,
+                    left: isMobile ? 6 : 10,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 8, vertical: isMobile ? 2 : 3),
                       decoration: BoxDecoration(
                         color: Colors.black.withOpacity(0.7),
-                        borderRadius: BorderRadius.circular(6),
+                        borderRadius: BorderRadius.circular(isMobile ? 4 : 6),
                       ),
                       child: Text(
                         listing.booking.category.toUpperCase(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
-                          fontSize: 10,
+                          fontSize: isMobile ? 8.5 : 10,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.4,
                         ),
@@ -181,15 +185,15 @@ class _ListingCardState extends State<ListingCard> {
 
                   // Quick Share Button
                   Positioned(
-                    bottom: 8,
-                    right: 8,
+                    bottom: isMobile ? 5 : 8,
+                    right: isMobile ? 6 : 8,
                     child: Tooltip(
                       message: 'Share Ad',
                       child: InkWell(
                         onTap: () => ShareAdModal.show(context, listing: listing),
                         borderRadius: BorderRadius.circular(20),
                         child: Container(
-                          padding: const EdgeInsets.all(6),
+                          padding: EdgeInsets.all(isMobile ? 4 : 6),
                           decoration: BoxDecoration(
                             color: Colors.white.withOpacity(0.92),
                             shape: BoxShape.circle,
@@ -201,9 +205,9 @@ class _ListingCardState extends State<ListingCard> {
                               ),
                             ],
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.share_rounded,
-                            size: 13,
+                            size: isMobile ? 11 : 13,
                             color: AppTheme.darkForest,
                           ),
                         ),
@@ -215,52 +219,59 @@ class _ListingCardState extends State<ListingCard> {
 
               // Card Body
               Padding(
-                padding: const EdgeInsets.all(12.0),
+                padding: EdgeInsets.all(isMobile ? 8.0 : 12.0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
                     // Price & Savings Row
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              currencyFormatter.format(listing.resalePrice),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFF0F172A),
+                        Flexible(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                currencyFormatter.format(listing.resalePrice),
+                                style: TextStyle(
+                                  fontSize: isMobile ? 15 : 18,
+                                  fontWeight: FontWeight.w900,
+                                  color: const Color(0xFF0F172A),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              currencyFormatter.format(listing.booking.originalPrice),
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textMuted,
-                                decoration: TextDecoration.lineThrough,
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  currencyFormatter.format(listing.booking.originalPrice),
+                                  style: TextStyle(
+                                    fontSize: isMobile ? 10 : 11.5,
+                                    color: AppTheme.textMuted,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 4),
 
                         // Buyer Savings Tag
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 7, vertical: isMobile ? 2 : 3),
                           decoration: BoxDecoration(
                             color: AppTheme.lightMintBg,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(5),
                             border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                           ),
                           child: Text(
                             'Save \$${listing.buyerSavings.toInt()}',
-                            style: const TextStyle(
-                              fontSize: 10.5,
+                            style: TextStyle(
+                              fontSize: isMobile ? 9 : 10.5,
                               fontWeight: FontWeight.w800,
                               color: AppTheme.darkForest,
                             ),
@@ -268,40 +279,40 @@ class _ListingCardState extends State<ListingCard> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
+                    SizedBox(height: isMobile ? 3 : 5),
 
                     // Title
                     Text(
                       listing.booking.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
+                      style: TextStyle(
+                        fontSize: isMobile ? 12 : 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppTheme.textDark,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    SizedBox(height: isMobile ? 2 : 4),
 
                     // Provider / Host
                     Row(
                       children: [
-                        const Icon(Icons.business_rounded, size: 13, color: AppTheme.textMuted),
-                        const SizedBox(width: 4),
+                        Icon(Icons.business_rounded, size: isMobile ? 11 : 13, color: AppTheme.textMuted),
+                        const SizedBox(width: 3),
                         Expanded(
                           child: Text(
                             listing.booking.providerName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                            style: TextStyle(fontSize: isMobile ? 10 : 11, color: AppTheme.textMuted),
                           ),
                         ),
                       ],
                     ),
 
-                    const SizedBox(height: 10),
+                    SizedBox(height: isMobile ? 6 : 10),
                     const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                    const SizedBox(height: 8),
+                    SizedBox(height: isMobile ? 5 : 8),
 
                     // OLX Bottom Row: Location on Left & Date on Right
                     Row(
@@ -311,29 +322,29 @@ class _ListingCardState extends State<ListingCard> {
                         Expanded(
                           child: Row(
                             children: [
-                              const Icon(Icons.location_on_rounded, size: 13, color: Color(0xFF3B82F6)),
-                              const SizedBox(width: 3),
+                              Icon(Icons.location_on_rounded, size: isMobile ? 11 : 13, color: const Color(0xFF3B82F6)),
+                              const SizedBox(width: 2),
                               Expanded(
                                 child: Text(
                                   listing.booking.location,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
+                                  style: TextStyle(
+                                    fontSize: isMobile ? 9.5 : 11,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF475569),
+                                    color: const Color(0xFF475569),
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         // Event Date
                         Text(
                           DateFormat('MMM dd').format(listing.booking.eventDate),
-                          style: const TextStyle(
-                            fontSize: 10.5,
+                          style: TextStyle(
+                            fontSize: isMobile ? 9 : 10.5,
                             fontWeight: FontWeight.w500,
                             color: AppTheme.textMuted,
                           ),

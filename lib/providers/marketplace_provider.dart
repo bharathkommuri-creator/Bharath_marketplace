@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../models/booking.dart';
@@ -21,7 +22,7 @@ class MarketplaceProvider extends ChangeNotifier {
   int _currentPage = 0;
   String? _lastError;
   LocationItem _userLocation = LocationService.defaultLocation;
-  bool _isAllLocations = false;
+  bool _isAllLocations = true; // By default, show All India across the country
   bool _isDetectingLocation = false;
 
   List<String> get categories =>
@@ -40,10 +41,39 @@ class MarketplaceProvider extends ChangeNotifier {
 
   MarketplaceProvider() {
     loadListings();
-    autoDetectUserLocation();
+    _loadSavedLocationPreference();
   }
 
-  /// Auto-detects the user's location via IP Geolocation.
+  /// Loads saved user location preference from local storage.
+  Future<void> _loadSavedLocationPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasSavedLoc = prefs.containsKey('saved_user_city');
+      final isAll = prefs.getBool('saved_is_all_locations');
+
+      if (isAll == true) {
+        _isAllLocations = true;
+      } else if (hasSavedLoc) {
+        final city = prefs.getString('saved_user_city') ?? '';
+        final state = prefs.getString('saved_user_state') ?? '';
+        if (city.isNotEmpty) {
+          _userLocation = LocationItem(city: city, state: state);
+          _isAllLocations = false;
+        } else {
+          _isAllLocations = true;
+        }
+      } else {
+        // First visit / default: Show All India!
+        _isAllLocations = true;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] Error loading saved location: $e');
+      _isAllLocations = true;
+    }
+  }
+
+  /// Auto-detects the user's location via IP Geolocation and saves it as default.
   Future<void> autoDetectUserLocation() async {
     _isDetectingLocation = true;
     notifyListeners();
@@ -51,6 +81,7 @@ class MarketplaceProvider extends ChangeNotifier {
       final loc = await LocationService.detectUserLocation();
       _userLocation = loc;
       _isAllLocations = false;
+      _saveLocationPreference(loc, isAll: false);
     } catch (e) {
       debugPrint('[MarketplaceProvider] autoDetectUserLocation error: $e');
     } finally {
@@ -59,18 +90,49 @@ class MarketplaceProvider extends ChangeNotifier {
     }
   }
 
-  /// Manually sets the user's selected location.
+  /// Manually sets the user's selected location and saves it as the person's default location.
   void setUserLocation(LocationItem location) {
     _userLocation = location;
     _isAllLocations = false;
+    _saveLocationPreference(location, isAll: false);
     notifyListeners();
   }
 
-  /// Selects All Locations / All India.
+  /// Selects All Locations / All India and saves it.
   void setAllLocations() {
     _isAllLocations = true;
+    _saveLocationPreference(_userLocation, isAll: true);
     notifyListeners();
   }
+
+  Future<void> _saveLocationPreference(LocationItem location, {required bool isAll}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('saved_is_all_locations', isAll);
+      if (!isAll) {
+        await prefs.setString('saved_user_city', location.city);
+        await prefs.setString('saved_user_state', location.state);
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] Error saving location preference: $e');
+    }
+  }
+
+  static const String _listingSelectColumns = '''
+    id, title, category, location, event_date, original_price,
+    deposit_paid, resale_price, provider_name, is_verified,
+    image_url, cancellation_reason, status, created_at, seller_id,
+    provider_phone, description, map_url,
+    profiles!resale_listings_seller_id_fkey(full_name)
+  ''';
+
+  static const String _listingSelectFallbackColumns = '''
+    id, title, category, location, event_date, original_price,
+    deposit_paid, resale_price, provider_name, is_verified,
+    image_url, cancellation_reason, status, created_at, seller_id,
+    provider_phone, description,
+    profiles!resale_listings_seller_id_fkey(full_name)
+  ''';
 
   // ---------------------------------------------------------------------------
   // LOAD: Initial feed — first page from Supabase, JOINed with profiles
@@ -86,17 +148,23 @@ class MarketplaceProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final rows = await Supabase.instance.client
-          .from('resale_listings')
-          .select('''
-            id, title, category, location, event_date, original_price,
-            deposit_paid, resale_price, provider_name, is_verified,
-            image_url, cancellation_reason, status, created_at, seller_id,
-            profiles!resale_listings_seller_id_fkey(full_name)
-          ''')
-          .eq('status', 'listed')
-          .order('created_at', ascending: false)
-          .range(0, _pageSize - 1);
+      List<dynamic> rows;
+      try {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectColumns)
+            .eq('status', 'listed')
+            .order('created_at', ascending: false)
+            .range(0, _pageSize - 1);
+      } catch (colErr) {
+        debugPrint('[MarketplaceProvider] Primary select fallback: $colErr');
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectFallbackColumns)
+            .eq('status', 'listed')
+            .order('created_at', ascending: false)
+            .range(0, _pageSize - 1);
+      }
 
       _listings = _parseRows(rows);
       _hasMore = rows.length == _pageSize;
@@ -126,17 +194,22 @@ class MarketplaceProvider extends ChangeNotifier {
       final start = _currentPage * _pageSize;
       final end = start + _pageSize - 1;
 
-      final rows = await Supabase.instance.client
-          .from('resale_listings')
-          .select('''
-            id, title, category, location, event_date, original_price,
-            deposit_paid, resale_price, provider_name, is_verified,
-            image_url, cancellation_reason, status, created_at, seller_id,
-            profiles!resale_listings_seller_id_fkey(full_name)
-          ''')
-          .eq('status', 'listed')
-          .order('created_at', ascending: false)
-          .range(start, end);
+      List<dynamic> rows;
+      try {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectColumns)
+            .eq('status', 'listed')
+            .order('created_at', ascending: false)
+            .range(start, end);
+      } catch (_) {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectFallbackColumns)
+            .eq('status', 'listed')
+            .order('created_at', ascending: false)
+            .range(start, end);
+      }
 
       _listings.addAll(_parseRows(rows));
       _hasMore = rows.length == _pageSize;
@@ -225,6 +298,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    String mapUrl = '',
   }) async {
     _requireNonBlank(sellerId, 'Seller ID');
     _requireNonBlank(sellerName, 'Seller name');
@@ -278,13 +352,14 @@ class MarketplaceProvider extends ChangeNotifier {
           'provider_phone': providerPhone.trim(),
           'description': description.trim(),
           'image_url': resolvedImageUrl,
+          'map_url': mapUrl.trim(),
           'cancellation_reason': cancellationReason.trim(),
           'status': 'listed',
           'is_verified': false,
         });
       } catch (insertErr) {
-        // Fallback if provider_phone/description columns are not yet in Supabase schema
-        debugPrint('[MarketplaceProvider] Primary insert failed, trying base schema: $insertErr');
+        // Fallback if map_url column is not yet in Supabase schema
+        debugPrint('[MarketplaceProvider] Primary insert fallback: $insertErr');
         await Supabase.instance.client.from('resale_listings').insert({
           'id': listingId,
           'seller_id': sellerId,
@@ -297,6 +372,8 @@ class MarketplaceProvider extends ChangeNotifier {
           'resale_price': resalePrice,
           'discount_percentage': discount > 0 ? discount : 0,
           'provider_name': providerName.trim(),
+          'provider_phone': providerPhone.trim(),
+          'description': description.trim(),
           'image_url': resolvedImageUrl,
           'cancellation_reason': cancellationReason.trim(),
           'status': 'listed',
@@ -327,6 +404,7 @@ class MarketplaceProvider extends ChangeNotifier {
       isVerified: false,
       providerPhone: providerPhone.trim(),
       description: description.trim(),
+      mapUrl: mapUrl.trim(),
     );
 
     final newListing = ResaleListing(
@@ -362,6 +440,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    String mapUrl = '',
   }) =>
       createListing(
         sellerId: sellerId,
@@ -378,6 +457,7 @@ class MarketplaceProvider extends ChangeNotifier {
         description: description,
         cancellationReason: cancellationReason,
         imageUrl: imageUrl,
+        mapUrl: mapUrl,
       );
 
   // ---------------------------------------------------------------------------
@@ -399,6 +479,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    String mapUrl = '',
   }) async {
     _requireNonBlank(sellerId, 'Seller ID');
     _requireNonBlank(title, 'Title');
@@ -442,6 +523,7 @@ class MarketplaceProvider extends ChangeNotifier {
       'provider_phone': providerPhone.trim(),
       'description': description.trim(),
       'image_url': resolvedImageUrl,
+      'map_url': mapUrl.trim(),
       'cancellation_reason': cancellationReason.trim(),
     };
 
@@ -466,6 +548,8 @@ class MarketplaceProvider extends ChangeNotifier {
               'resale_price': resalePrice,
               'discount_percentage': discount > 0 ? discount : 0,
               'provider_name': providerName.trim(),
+              'provider_phone': providerPhone.trim(),
+              'description': description.trim(),
               'image_url': resolvedImageUrl,
               'cancellation_reason': cancellationReason.trim(),
             })
@@ -501,6 +585,7 @@ class MarketplaceProvider extends ChangeNotifier {
       isVerified: false,
       providerPhone: providerPhone.trim(),
       description: description.trim(),
+      mapUrl: mapUrl.trim(),
     );
 
     final updatedListing = ResaleListing(
@@ -641,15 +726,18 @@ class MarketplaceProvider extends ChangeNotifier {
     if (local != null) return local;
 
     try {
-      final rows = await Supabase.instance.client
-          .from('resale_listings')
-          .select('''
-            id, title, category, location, event_date, original_price,
-            deposit_paid, resale_price, provider_name, is_verified,
-            image_url, cancellation_reason, status, created_at, seller_id,
-            profiles!resale_listings_seller_id_fkey(full_name)
-          ''')
-          .eq('id', id);
+      List<dynamic> rows;
+      try {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectColumns)
+            .eq('id', id);
+      } catch (_) {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectFallbackColumns)
+            .eq('id', id);
+      }
 
       final parsed = _parseRows(rows);
       if (parsed.isNotEmpty) {
@@ -702,6 +790,7 @@ class MarketplaceProvider extends ChangeNotifier {
           isVerified: row['is_verified'] ?? false,
           providerPhone: row['provider_phone'] ?? '',
           description: row['description'] ?? '',
+          mapUrl: row['map_url'] ?? row['proof_document_url'] ?? '',
         );
 
         result.add(

@@ -55,17 +55,27 @@ class ChatService {
     required Profile sender,
     required String message,
   }) async {
+    final payload = <String, dynamic>{
+      'ad_id': listingId,
+      'thread_id': threadId,
+      'buyer_id': buyerId.isEmpty ? null : buyerId,
+      'sender_id': sender.id,
+      'sender_name': sender.fullName,
+      'sender_role': sender.role.dbValue,
+      'message': message,
+    };
+
+    // Check if listingId is a valid UUID, and attach listing_id if so
+    final isUuid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(listingId);
+    if (isUuid) {
+      payload['listing_id'] = listingId;
+    }
+
     final row = await _db
         .from(_table)
-        .insert({
-          'ad_id': listingId,
-          'thread_id': threadId,
-          'buyer_id': buyerId.isEmpty ? null : buyerId,
-          'sender_id': sender.id,
-          'sender_name': sender.fullName,
-          'sender_role': sender.role.dbValue,
-          'message': message,
-        })
+        .insert(payload)
         .select('id, ad_id, thread_id, buyer_id, sender_id, sender_name, sender_role, message, created_at')
         .single();
 
@@ -91,18 +101,43 @@ class ChatService {
   // FETCH: Get all threads the current user participates in
   // ---------------------------------------------------------------------------
 
-  /// Returns distinct thread info for a buyer (all their conversations).
-  static Future<List<Map<String, dynamic>>> getBuyerThreads(String buyerId) async {
+  /// Returns all distinct thread conversations for [userId] (both as buyer and as seller).
+  static Future<List<Map<String, dynamic>>> getAllUserThreads({
+    required String userId,
+    required List<String> myListingIds,
+  }) async {
     try {
-      final rows = await _db
-          .from(_table)
-          .select('thread_id, ad_id, sender_name, message, created_at')
-          .eq('buyer_id', buyerId)
-          .order('created_at', ascending: false);
+      final List<Map<String, dynamic>> allRows = [];
 
-      // Deduplicate: keep only the latest message per thread
+      // 1. Threads where user is buyer or sender
+      try {
+        final buyerRows = await _db
+            .from(_table)
+            .select('thread_id, ad_id, buyer_id, sender_id, sender_name, sender_role, message, created_at')
+            .or('buyer_id.eq.$userId,sender_id.eq.$userId')
+            .order('created_at', ascending: false);
+        allRows.addAll(List<Map<String, dynamic>>.from(buyerRows));
+      } catch (e) {
+        debugPrint('[ChatService] Error fetching buyer rows: $e');
+      }
+
+      // 2. Threads on listings owned by this user
+      if (myListingIds.isNotEmpty) {
+        try {
+          final sellerRows = await _db
+              .from(_table)
+              .select('thread_id, ad_id, buyer_id, sender_id, sender_name, sender_role, message, created_at')
+              .inFilter('ad_id', myListingIds)
+              .order('created_at', ascending: false);
+          allRows.addAll(List<Map<String, dynamic>>.from(sellerRows));
+        } catch (e) {
+          debugPrint('[ChatService] Error fetching seller rows: $e');
+        }
+      }
+
+      // Deduplicate: keep only the newest message for each distinct thread_id
       final Map<String, Map<String, dynamic>> seen = {};
-      for (final row in rows) {
+      for (final row in allRows) {
         final tid = row['thread_id']?.toString() ?? '';
         if (tid.isEmpty) continue;
         if (!seen.containsKey(tid)) {
@@ -111,9 +146,14 @@ class ChatService {
       }
       return seen.values.toList();
     } catch (e) {
-      debugPrint('[ChatService] getBuyerThreads error: $e');
+      debugPrint('[ChatService] getAllUserThreads error: $e');
       return [];
     }
+  }
+
+  /// Returns distinct thread info for a buyer (all their conversations).
+  static Future<List<Map<String, dynamic>>> getBuyerThreads(String buyerId) async {
+    return getAllUserThreads(userId: buyerId, myListingIds: []);
   }
 
   /// Returns distinct thread info for a seller (all conversations on their listings).
@@ -122,11 +162,10 @@ class ChatService {
     try {
       final rows = await _db
           .from(_table)
-          .select('thread_id, ad_id, buyer_id, sender_name, message, created_at')
+          .select('thread_id, ad_id, buyer_id, sender_id, sender_name, message, created_at')
           .inFilter('ad_id', listingIds)
           .order('created_at', ascending: false);
 
-      // Deduplicate: keep only the latest message per thread
       final Map<String, Map<String, dynamic>> seen = {};
       for (final row in rows) {
         final tid = row['thread_id']?.toString() ?? '';

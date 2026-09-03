@@ -9,6 +9,8 @@ import '../../services/chat_service.dart';
 import '../../theme/app_theme.dart';
 import 'chat_detail_screen.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 /// A "conversation" card shown in the chat list.
 class _ChatThread {
   final String threadId;
@@ -38,11 +40,37 @@ class ChatsListScreen extends StatefulWidget {
 class _ChatsListScreenState extends State<ChatsListScreen> {
   List<_ChatThread> _threads = [];
   bool _isLoading = true;
+  RealtimeChannel? _realtimeChannel;
 
   @override
   void initState() {
     super.initState();
     _loadThreads();
+    _subscribeToChatUpdates();
+  }
+
+  @override
+  void dispose() {
+    _realtimeChannel?.unsubscribe();
+    super.dispose();
+  }
+
+  void _subscribeToChatUpdates() {
+    try {
+      _realtimeChannel = Supabase.instance.client
+          .channel('public:transfer_chats')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'transfer_chats',
+            callback: (payload) {
+              if (mounted) _loadThreads();
+            },
+          )
+          .subscribe();
+    } catch (e) {
+      debugPrint('[ChatsListScreen] Realtime subscription error: $e');
+    }
   }
 
   Future<void> _loadThreads() async {
@@ -57,41 +85,137 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
       return;
     }
 
-    final isSeller = profile.role == UserRole.seller || profile.role == UserRole.serviceProvider;
     final allListings = marketplace.allListings;
 
-    List<Map<String, dynamic>> rawThreads = [];
+    // Collect all listing IDs owned by this user
+    final Set<String> myListingIds = allListings
+        .where((l) => l.sellerId == profile.id)
+        .map((l) => l.id)
+        .toSet();
 
-    if (isSeller) {
-      // Get all threads for listings this user owns
-      final myListingIds = allListings
-          .where((l) => l.sellerId == profile.id)
-          .map((l) => l.id)
-          .toList();
-      rawThreads = await ChatService.getSellerThreads(myListingIds);
-    } else {
-      // Buyer: get all threads where buyer_id = current user
-      rawThreads = await ChatService.getBuyerThreads(profile.id);
+    // Also query Supabase directly to ensure we don't miss any listings owned by this user
+    try {
+      final dbListings = await Supabase.instance.client
+          .from('resale_listings')
+          .select('id')
+          .eq('seller_id', profile.id);
+      for (final item in dbListings) {
+        final id = item['id']?.toString() ?? '';
+        if (id.isNotEmpty) myListingIds.add(id);
+      }
+    } catch (_) {}
+
+    final rawThreads = await ChatService.getAllUserThreads(
+      userId: profile.id,
+      myListingIds: myListingIds.toList(),
+    );
+
+    // Collect all other user IDs across all threads to batch-fetch their names from Supabase profiles
+    final Set<String> userIdsToFetch = {};
+    for (final row in rawThreads) {
+      final threadId = row['thread_id']?.toString() ?? '';
+      final buyerId = row['buyer_id']?.toString() ??
+          (threadId.contains('_') ? threadId.split('_').last : '');
+      final senderId = row['sender_id']?.toString() ?? '';
+
+      if (buyerId.isNotEmpty && buyerId != profile.id) {
+        userIdsToFetch.add(buyerId);
+      }
+      if (senderId.isNotEmpty && senderId != profile.id) {
+        userIdsToFetch.add(senderId);
+      }
+    }
+
+    // Batch query profiles for names
+    final Map<String, String> userNamesMap = {};
+    if (userIdsToFetch.isNotEmpty) {
+      try {
+        final profileRows = await Supabase.instance.client
+            .from('profiles')
+            .select('id, full_name, email')
+            .inFilter('id', userIdsToFetch.toList());
+        for (final p in profileRows) {
+          final pid = p['id']?.toString() ?? '';
+          final name = p['full_name']?.toString() ?? '';
+          final email = p['email']?.toString() ?? '';
+          if (pid.isNotEmpty) {
+            if (name.isNotEmpty && name.toLowerCase() != 'null') {
+              userNamesMap[pid] = name;
+            } else if (email.isNotEmpty) {
+              userNamesMap[pid] = email.split('@').first;
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[ChatsListScreen] Batch profile fetch error: $e');
+      }
+    }
+
+    // Also look up any sender_name in transfer_chats where sender_id != profile.id
+    final Map<String, String> threadSenderNames = {};
+    for (final row in rawThreads) {
+      final threadId = row['thread_id']?.toString() ?? '';
+      final senderId = row['sender_id']?.toString() ?? '';
+      final senderName = row['sender_name']?.toString() ?? '';
+      if (senderId != profile.id && senderName.isNotEmpty && senderName != 'Unknown' && senderName != 'null') {
+        threadSenderNames[threadId] = senderName;
+      }
     }
 
     // Map raw DB rows to _ChatThread objects
     final threads = rawThreads.map((row) {
       final adId = row['ad_id']?.toString() ?? '';
       final threadId = row['thread_id']?.toString() ?? '';
+      final buyerId = row['buyer_id']?.toString() ??
+          (threadId.contains('_') ? threadId.split('_').last : '');
       final lastMsg = row['message']?.toString() ?? '';
       final ts = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now();
 
-      // For sellers, show buyer name from sender_name field
-      // For buyers, show seller name from the listing
-      String otherUser = row['sender_name']?.toString() ?? 'User';
       ResaleListing? listing;
       try {
         listing = allListings.firstWhere((l) => l.id == adId);
-        if (!isSeller) {
-          otherUser = listing.sellerName;
+      } catch (_) {}
+
+      // Am I the seller of this listing?
+      final isMeSeller = (listing != null && listing.sellerId == profile.id) ||
+          myListingIds.contains(adId);
+
+      String otherUser = '';
+      if (isMeSeller) {
+        // Current user is seller -> other user is the BUYER
+        // 1. Check if buyerId matches a profile in userNamesMap
+        if (buyerId.isNotEmpty && userNamesMap.containsKey(buyerId)) {
+          otherUser = userNamesMap[buyerId]!;
         }
-      } catch (_) {
-        // listing not found in local cache
+        // 2. Check if a sender name was stored in this thread
+        else if (threadSenderNames.containsKey(threadId)) {
+          otherUser = threadSenderNames[threadId]!;
+        }
+        // 3. Check if current row sender_id matches a profile
+        else if (row['sender_id'] != profile.id && userNamesMap.containsKey(row['sender_id'])) {
+          otherUser = userNamesMap[row['sender_id']]!;
+        }
+        // 4. Check row sender_name
+        else if (row['sender_id'] != profile.id && (row['sender_name']?.toString().isNotEmpty ?? false)) {
+          otherUser = row['sender_name'].toString();
+        }
+        // 5. Clean Fallback
+        else {
+          otherUser = buyerId.isNotEmpty && buyerId.length > 6
+              ? 'Buyer (${buyerId.substring(0, 6)})'
+              : 'Buyer';
+        }
+      } else {
+        // Current user is buyer -> other user is the SELLER
+        if (listing != null && listing.sellerName.isNotEmpty) {
+          otherUser = listing.sellerName;
+        } else if (userNamesMap.containsKey(row['sender_id'])) {
+          otherUser = userNamesMap[row['sender_id']]!;
+        } else if (threadSenderNames.containsKey(threadId)) {
+          otherUser = threadSenderNames[threadId]!;
+        } else {
+          otherUser = 'Seller';
+        }
       }
 
       return _ChatThread(
@@ -125,23 +249,38 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
     return '${dt.day}/${dt.month}/${dt.year}';
   }
 
-  void _openThread(BuildContext context, _ChatThread thread) {
+  void _openThread(BuildContext context, _ChatThread thread) async {
     final auth = context.read<AuthProvider>();
+    final marketplace = context.read<MarketplaceProvider>();
     final profile = auth.currentProfile;
-    if (profile == null || thread.listing == null) return;
+    if (profile == null) return;
 
-    // Extract buyerId from the thread_id: "{adId}_{buyerId}"
+    ResaleListing? listing = thread.listing;
+    if (listing == null) {
+      listing = await marketplace.getOrFetchListing(thread.adId);
+    }
+
+    if (listing == null) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Listing information could not be loaded.')),
+      );
+      return;
+    }
+
+    // Extract buyerId from threadId: "{adId}_{buyerId}"
     String buyerId = '';
     final parts = thread.threadId.split('_');
     if (parts.length >= 2) {
       buyerId = parts.last;
     }
 
+    if (!context.mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ChatDetailScreen(
-          listing: thread.listing!,
+          listing: listing!,
           threadId: thread.threadId,
           buyerId: buyerId,
           otherUserName: thread.otherUserName,

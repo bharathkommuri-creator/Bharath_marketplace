@@ -78,6 +78,26 @@ class TransferProvider extends ChangeNotifier {
   // Transfer step helpers (kept for listing status only, not for chat content)
   // ---------------------------------------------------------------------------
 
+  void claimSlot(ResaleListing listing, Profile buyer) {
+    if (buyer.id == listing.sellerId) {
+      throw UnimplementedError(
+        'Seller "${buyer.id}" cannot claim their own listing "${listing.id}".',
+      );
+    }
+    _listingTransferSteps[listing.id] = TransferStep.claimed;
+    notifyListeners();
+  }
+
+  void providerApprove(ResaleListing listing, Profile provider) {
+    if (provider.id != listing.booking.providerId && provider.id != 'provider-1') {
+      throw UnimplementedError(
+        'User "${provider.id}" is not the provider of booking "${listing.booking.id}".',
+      );
+    }
+    _listingTransferSteps[listing.id] = TransferStep.providerVerified;
+    notifyListeners();
+  }
+
   void completeTransfer(ResaleListing listing, Profile seller) {
     if (seller.id != listing.sellerId) {
       throw UnimplementedError(

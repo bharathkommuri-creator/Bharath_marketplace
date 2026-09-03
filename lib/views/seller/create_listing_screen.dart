@@ -28,6 +28,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   final _resalePriceController = TextEditingController();
   final _reasonController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _mapUrlController = TextEditingController();
 
   String _selectedCategory = 'Hotels';
   DateTime _eventDate = DateTime.now().add(const Duration(days: 14));
@@ -58,6 +59,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     _resalePriceController.dispose();
     _reasonController.dispose();
     _descriptionController.dispose();
+    _mapUrlController.dispose();
     super.dispose();
   }
 
@@ -349,6 +351,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                           ],
                           const SizedBox(height: 16),
                           _buildLocationField(),
+                          const SizedBox(height: 16),
+                          _buildMapUrlField(),
                         ],
                       ),
                     ),
@@ -418,11 +422,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                     _buildReasonField(),
                     const SizedBox(height: 20),
 
-                    // Photo Upload (Modern Web Drag & Drop / File Browser)
+                    // Section 4: Visuals & Documents
                     _buildPhotoUploadSection(),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 24),
 
-                    // Submit Button
+                    // Post Ad CTA Button
                     SizedBox(
                       width: double.infinity,
                       height: 52,
@@ -433,9 +437,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                 height: 20,
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                               )
-                            : const Icon(Icons.publish_rounded, size: 20),
+                            : const Icon(Icons.check_circle_outline_rounded, size: 20),
                         label: Text(
-                          _isUploading ? 'Uploading Photo & Publishing...' : 'Publish Resale Listing',
+                          _isUploading ? 'Uploading Photos...' : 'Publish Resale Ad',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -448,14 +452,19 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
-                                  setState(() => _isUploading = true);
                                   try {
-                                    final seller = context.read<AuthProvider>().currentProfile;
+                                    setState(() => _isUploading = true);
+
+                                    final auth = Provider.of<AuthProvider>(context, listen: false);
+                                    final seller = auth.currentProfile;
                                     if (seller == null) {
-                                      throw StateError('You must be logged in to post a listing.');
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Please log in first to post an ad.')),
+                                      );
+                                      return;
                                     }
 
-                                    // Upload image to Supabase Storage if one was picked.
+                                    // Upload image if picked locally
                                     String imageUrl = '';
                                     if (_pickedImageBytes != null) {
                                       imageUrl = await StorageService.uploadListingImageBytes(
@@ -480,6 +489,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       providerPhone: _providerPhoneController.text.trim(),
                                       description: _descriptionController.text.trim(),
                                       imageUrl: imageUrl,
+                                      mapUrl: _mapUrlController.text.trim(),
                                     );
 
                                     if (!context.mounted) return;
@@ -853,6 +863,35 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
+  Widget _buildMapUrlField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF166534)),
+            SizedBox(width: 4),
+            Text(
+              'Google Maps Location Link (Optional)',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: _mapUrlController,
+          decoration: InputDecoration(
+            hintText: 'e.g. https://maps.app.goo.gl/... or paste Google Maps link',
+            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            prefixIcon: const Icon(Icons.map_rounded, color: AppTheme.primaryGreen, size: 20),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildDatePicker(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1006,7 +1045,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Reason for Reselling (Optional)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Reason for Reselling', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _reasonController,

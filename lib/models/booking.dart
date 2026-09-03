@@ -13,6 +13,7 @@ class Booking {
   final bool isVerified;
   final String providerPhone;
   final String description;
+  final String mapUrl;
 
   Booking({
     required this.id,
@@ -29,6 +30,7 @@ class Booking {
     this.isVerified = true,
     this.providerPhone = '',
     this.description = '',
+    this.mapUrl = '',
   });
 
   factory Booking.fromJson(Map<String, dynamic> json) {
@@ -47,6 +49,7 @@ class Booking {
       isVerified: json['verification_status'] == 'verified' || json['is_verified'] == true,
       providerPhone: json['provider_phone'] ?? '',
       description: json['description'] ?? '',
+      mapUrl: json['map_url'] ?? json['proof_document_url'] ?? '',
     );
   }
 }

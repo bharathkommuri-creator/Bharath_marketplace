@@ -347,7 +347,7 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
 
-          // Responsive Listing Grid (4 columns on Desktop, 2-3 on tablet/mobile)
+          // Responsive Listing Grid (4 columns on Desktop, 3 on tablet, 2 side-by-side on mobile)
           filteredListings.isEmpty
               ? SliverToBoxAdapter(
                   child: Padding(
@@ -398,19 +398,20 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                   ),
                 )
               : SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 6),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: screenWidth < 600 ? 12 : horizontalPadding,
+                    vertical: 6,
+                  ),
                   sliver: SliverGrid(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: screenWidth >= 1100
                           ? 4
-                          : screenWidth >= 800
+                          : screenWidth >= 768
                               ? 3
-                              : screenWidth >= 520
-                                  ? 2
-                                  : 1,
-                      mainAxisExtent: 330,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
+                              : 2, // 2 side-by-side ads on mobile
+                      mainAxisExtent: screenWidth >= 768 ? 320 : 252,
+                      crossAxisSpacing: screenWidth >= 768 ? 14 : 10,
+                      mainAxisSpacing: screenWidth >= 768 ? 14 : 10,
                     ),
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => ListingCard(listing: filteredListings[index]),

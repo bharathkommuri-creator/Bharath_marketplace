@@ -46,10 +46,10 @@ void main() {
       ),
     );
 
-    expect(find.text('How 3-Party Booking Resale Works'), findsOneWidget);
-    expect(find.text('Seller Lists'), findsOneWidget);
+    expect(find.text('How ResaleHub Connects Parties'), findsOneWidget);
+    expect(find.text('Seller Posts Ad'), findsOneWidget);
     expect(find.text('Host Verifies'), findsOneWidget);
-    expect(find.text('Buyer Claims'), findsOneWidget);
+    expect(find.text('Direct Connect'), findsOneWidget);
   });
 
   testWidgets('TC-WIDGET-002: CategorySelector renders category items',
@@ -82,10 +82,11 @@ void main() {
       ),
     );
 
-    expect(find.text('3-Party Transfer Progress'), findsOneWidget);
-    expect(find.text('1. Seller Listed'), findsOneWidget);
-    expect(find.text('2. Buyer Claimed'), findsOneWidget);
+    expect(find.text('3-Party Connection & Verification'), findsOneWidget);
+    expect(find.text('1. Ad Listed'), findsOneWidget);
+    expect(find.text('2. Buyer Connected'), findsOneWidget);
     expect(find.text('3. Host Verified'), findsOneWidget);
-    expect(find.text('4. Completed'), findsOneWidget);
+    expect(find.text('4. Handover Done'), findsOneWidget);
   });
 }
+

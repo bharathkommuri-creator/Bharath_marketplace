@@ -47,22 +47,43 @@ class ChatNotificationProvider extends ChangeNotifier {
 
   Future<void> init(
     String currentUserId, {
-    String currentUserName = '', // kept for backward compat (unused)
+    String currentUserName = '',
     List<String> userOwnedListingIds = const [],
   }) async {
+    if (currentUserId.isEmpty) return;
     _currentUserId = currentUserId;
-    _userOwnedListingIds = userOwnedListingIds;
+    _userOwnedListingIds = List<String>.from(userOwnedListingIds);
 
-    if (_initialized) {
-      await _fetchInitialUnreads();
-      return;
+    if (!_initialized) {
+      _initialized = true;
+      _prefs = await SharedPreferences.getInstance();
+      _loadLastSeen();
+      _subscribeRealtime();
     }
-    _initialized = true;
 
-    _prefs = await SharedPreferences.getInstance();
-    _loadLastSeen();
+    await _syncUserOwnedListings();
     await _fetchInitialUnreads();
-    _subscribeRealtime();
+  }
+
+  Future<void> _syncUserOwnedListings() async {
+    if (_currentUserId.isEmpty) return;
+    try {
+      final rows = await _db
+          .from('resale_listings')
+          .select('id')
+          .eq('seller_id', _currentUserId);
+      final fetchedIds = (rows as List)
+          .map((r) => r['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+      for (final id in fetchedIds) {
+        if (!_userOwnedListingIds.contains(id)) {
+          _userOwnedListingIds.add(id);
+        }
+      }
+    } catch (e) {
+      debugPrint('[ChatNotificationProvider] _syncUserOwnedListings error: $e');
+    }
   }
 
   void _loadLastSeen() {
@@ -81,60 +102,41 @@ class ChatNotificationProvider extends ChangeNotifier {
   Future<void> _fetchInitialUnreads() async {
     if (_currentUserId.isEmpty) return;
     try {
-      // Supabase RLS ensures only messages in threads the user owns are returned
+      await _syncUserOwnedListings();
+
       final rows = await _db
           .from(_table)
-          .select('thread_id, ad_id, sender_id, created_at')
+          .select('thread_id, ad_id, buyer_id, sender_id, created_at')
           .order('created_at', ascending: false);
 
       _activeThreadIds.clear();
+      final Map<String, int> counts = {};
 
-      // Group the latest message timestamp per thread
-      final Map<String, DateTime> latestPerThread = {};
       for (final row in rows) {
         final threadId = row['thread_id']?.toString() ?? '';
         final adId = row['ad_id']?.toString() ?? '';
         if (threadId.isEmpty) continue;
 
         final senderId = row['sender_id']?.toString() ?? '';
-        final buyerId = threadId.contains('_') ? threadId.split('_').last : '';
+        final buyerId = row['buyer_id']?.toString() ??
+            (threadId.contains('_') ? threadId.split('_').last : '');
 
-        // Determine if the current user is in this thread
-        final isBuyer = buyerId == _currentUserId;
+        final isBuyer = buyerId == _currentUserId || threadId.endsWith('_$_currentUserId');
         final isSeller = _userOwnedListingIds.contains(adId);
         final isSender = senderId == _currentUserId;
 
         if (isBuyer || isSeller || isSender) {
           _activeThreadIds.add(threadId);
-        }
 
-        final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime(2000);
-        if (!latestPerThread.containsKey(threadId)) {
-          latestPerThread[threadId] = createdAt;
-        }
-      }
+          // Calculate unread only if message was from the OTHER party
+          if (senderId != _currentUserId && (isBuyer || isSeller)) {
+            final lastSeen = _lastSeen[threadId] ?? DateTime(2000);
+            final createdAt = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime(2000);
 
-      final Map<String, int> counts = {};
-      for (final entry in latestPerThread.entries) {
-        final threadId = entry.key;
-        final latestMsg = entry.value;
-
-        if (!_activeThreadIds.contains(threadId)) continue;
-
-        if (_lastSeen.containsKey(threadId)) {
-          final lastSeen = _lastSeen[threadId]!;
-          if (latestMsg.isAfter(lastSeen)) {
-            final unreadCount = rows.where((r) {
-              if (r['thread_id']?.toString() != threadId) return false;
-              final ts = DateTime.tryParse(r['created_at']?.toString() ?? '') ?? DateTime(2000);
-              return ts.isAfter(lastSeen);
-            }).length;
-            counts[threadId] = unreadCount;
+            if (createdAt.isAfter(lastSeen)) {
+              counts[threadId] = (counts[threadId] ?? 0) + 1;
+            }
           }
-        } else {
-          final now = DateTime.now();
-          _lastSeen[threadId] = now;
-          await _prefs?.setString(_prefPrefix + threadId, now.toIso8601String());
         }
       }
 
@@ -147,38 +149,55 @@ class ChatNotificationProvider extends ChangeNotifier {
   }
 
   void _subscribeRealtime() {
+    _channel?.unsubscribe();
     _channel = _db
-        .channel('private_chat_notifications')
+        .channel('public:transfer_chats_notifications')
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: _table,
-          callback: (payload) {
+          callback: (payload) async {
             final newRow = payload.newRecord;
             final threadId = newRow['thread_id']?.toString() ?? '';
             final adId = newRow['ad_id']?.toString() ?? '';
+            final senderId = newRow['sender_id']?.toString() ?? '';
             if (threadId.isEmpty) return;
 
-            final senderId = newRow['sender_id']?.toString() ?? '';
-            final buyerId = threadId.contains('_') ? threadId.split('_').last : '';
+            // Ignore messages sent by me
+            if (senderId == _currentUserId) return;
 
-            final isBuyer = buyerId == _currentUserId;
-            final isSeller = _userOwnedListingIds.contains(adId);
-            final isSender = senderId == _currentUserId;
+            final buyerId = newRow['buyer_id']?.toString() ??
+                (threadId.contains('_') ? threadId.split('_').last : '');
 
-            if (isBuyer || isSeller || isSender) {
-              _activeThreadIds.add(threadId);
+            var isBuyer = buyerId == _currentUserId || threadId.endsWith('_$_currentUserId');
+            var isSeller = _userOwnedListingIds.contains(adId);
+
+            if (!isBuyer && !isSeller && adId.isNotEmpty) {
+              // Double check if this listing belongs to current user
+              try {
+                final check = await _db
+                    .from('resale_listings')
+                    .select('id')
+                    .eq('id', adId)
+                    .eq('seller_id', _currentUserId)
+                    .maybeSingle();
+                if (check != null) {
+                  _userOwnedListingIds.add(adId);
+                  isSeller = true;
+                }
+              } catch (_) {}
             }
 
-            // Only count as unread if not from the current user
-            if ((isBuyer || isSeller) && senderId != _currentUserId) {
+            if (isBuyer || isSeller) {
+              _activeThreadIds.add(threadId);
               final lastSeen = _lastSeen[threadId] ?? DateTime(2000);
               final createdAt = DateTime.tryParse(newRow['created_at']?.toString() ?? '') ?? DateTime.now();
+
               if (createdAt.isAfter(lastSeen)) {
                 _unreadCounts[threadId] = (_unreadCounts[threadId] ?? 0) + 1;
+                notifyListeners();
               }
             }
-            notifyListeners();
           },
         )
         .subscribe();

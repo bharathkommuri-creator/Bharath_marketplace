@@ -41,6 +41,72 @@ class BookingDetailScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _openGoogleMaps(BuildContext context, ResaleListing listing) async {
+    final rawUrl = listing.booking.mapUrl.trim();
+    if (rawUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No Google Maps link was provided for this ad.'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    String formattedUrl = rawUrl;
+    if (!formattedUrl.startsWith('http://') && !formattedUrl.startsWith('https://')) {
+      formattedUrl = 'https://$formattedUrl';
+    }
+
+    try {
+      final uri = Uri.parse(formattedUrl);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await launchUrl(uri);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open map link: $rawUrl'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _openWhatsApp(BuildContext context, String phone, ResaleListing listing) async {
+    String cleanDigits = phone.replaceAll(RegExp(r'[^\d]'), '');
+    if (cleanDigits.length == 10) {
+      cleanDigits = '91$cleanDigits';
+    }
+    final title = listing.booking.title;
+    final dateStr = DateFormat('EEE, MMM dd, yyyy').format(listing.booking.eventDate);
+    final msg = 'Hi, I am inquiring about the booking "$title" for $dateStr listed on ResaleHub.';
+    final uri = Uri.parse('https://wa.me/$cleanDigits?text=${Uri.encodeComponent(msg)}');
+
+    Clipboard.setData(ClipboardData(text: phone));
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await launchUrl(uri);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open WhatsApp. Phone copied: $phone'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
   void _showProviderContactDialog(BuildContext context, ResaleListing listing) {
     final phone = listing.booking.providerPhone.isNotEmpty
         ? listing.booking.providerPhone
@@ -53,226 +119,353 @@ class BookingDetailScreen extends StatelessWidget {
         : 'Location Not Specified';
     final category = listing.booking.category;
     final dateStr = DateFormat('EEE, MMM dd, yyyy').format(listing.booking.eventDate);
+    bool isNumberRevealed = false;
+
+    // Helper masked phone display
+    String getMaskedPhone(String raw) {
+      if (raw.length <= 5) return '+91 ••••• •••••';
+      final prefix = raw.substring(0, 5);
+      return '$prefix •••••';
+    }
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        contentPadding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppTheme.lightMintBg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.business_rounded, color: AppTheme.primaryGreen, size: 22),
-            ),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Host & Service Provider Details',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Direct contact for booking verification',
-                    style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          contentPadding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+          title: Row(
             children: [
-              // Property / Business Name Banner (Mandatory)
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryGreen,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            category.toUpperCase(),
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.verified_rounded, size: 14, color: AppTheme.primaryGreen),
-                        const SizedBox(width: 3),
-                        const Text(
-                          'Verified Property / Host',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      providerName,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF14532D),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFF166534)),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            location,
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF166534), fontWeight: FontWeight.w500),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Phone Number Box (Mandatory with Copy & Call)
-              const Text(
-                'HOST DESK / CONTACT PHONE',
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.textMuted, letterSpacing: 0.5),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppTheme.cardWhite,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.borderLight),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.phone_rounded, color: AppTheme.primaryGreen, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SelectableText(
-                        phone,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.darkForest),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.primaryGreen),
-                      tooltip: 'Copy Number',
-                      splashRadius: 18,
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: phone));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Phone number copied to clipboard!'),
-                            duration: Duration(seconds: 2),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Booking Context Summary
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: AppTheme.lightMintBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: Column(
-                  children: [
-                    _buildDialogInfoRow('Listing Title', listing.booking.title),
-                    const SizedBox(height: 6),
-                    _buildDialogInfoRow('Original Booker', listing.sellerName),
-                    const SizedBox(height: 6),
-                    _buildDialogInfoRow('Reservation Date', dateStr),
-                  ],
-                ),
+                child: const Icon(Icons.business_rounded, color: AppTheme.primaryGreen, size: 22),
               ),
-              const SizedBox(height: 12),
-
-              // Helpful verification guidance tip
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
-                ),
-                child: Row(
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.lightbulb_outline_rounded, size: 16, color: Color(0xFF92400E)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'What to ask the host:\n• Verify booking listed by ${listing.sellerName}\n• Confirm reservation date ($dateStr)\n• Confirm name change / handover policy',
-                        style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.35),
-                      ),
+                    Text(
+                      'Host & Service Provider Details',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Direct contact for booking verification',
+                      style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close', style: TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.bold)),
-          ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryGreen,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Property / Business Name Banner (Mandatory)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryGreen,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              category.toUpperCase(),
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.verified_rounded, size: 14, color: AppTheme.primaryGreen),
+                          const SizedBox(width: 3),
+                          const Text(
+                            'Verified Property / Host',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        providerName,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF14532D),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_rounded, size: 14, color: Color(0xFF166534)),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              location,
+                              style: const TextStyle(fontSize: 12.5, color: Color(0xFF166534), fontWeight: FontWeight.w500),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Phone Number Box (Show Number / Copy Flow)
+                const Text(
+                  'HOST DESK / CONTACT PHONE',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.textMuted, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardWhite,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isNumberRevealed ? Icons.phone_rounded : Icons.lock_outline_rounded,
+                        color: AppTheme.primaryGreen,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SelectableText(
+                          isNumberRevealed ? phone : getMaskedPhone(phone),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isNumberRevealed ? AppTheme.darkForest : AppTheme.textMuted,
+                            letterSpacing: isNumberRevealed ? 0 : 0.8,
+                          ),
+                        ),
+                      ),
+                      if (isNumberRevealed) ...[
+                        IconButton(
+                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: Color(0xFF25D366)),
+                          tooltip: 'Chat on WhatsApp',
+                          splashRadius: 18,
+                          onPressed: () => _openWhatsApp(context, phone, listing),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.primaryGreen),
+                          tooltip: 'Copy Number',
+                          splashRadius: 18,
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: phone));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Phone number copied: $phone'),
+                                duration: const Duration(seconds: 2),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          },
+                        ),
+                      ] else
+                        TextButton(
+                          onPressed: () {
+                            setDialogState(() => isNumberRevealed = true);
+                            Clipboard.setData(ClipboardData(text: phone));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Host Phone Number: $phone (Revealed & Copied!)'),
+                                duration: const Duration(seconds: 3),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.primaryGreen,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          ),
+                          child: const Text('Show', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Property Location Box
+                const Text(
+                  'PROPERTY LOCATION',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppTheme.textMuted, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardWhite,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.borderLight),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.location_on_rounded, color: AppTheme.primaryGreen, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          location,
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.darkForest),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Booking Context Summary
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildDialogInfoRow('Listing Title', listing.booking.title),
+                      const SizedBox(height: 6),
+                      _buildDialogInfoRow('Original Booker', listing.sellerName),
+                      const SizedBox(height: 6),
+                      _buildDialogInfoRow('Reservation Date', dateStr),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+
+                // Helpful verification guidance tip
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.lightbulb_outline_rounded, size: 16, color: Color(0xFF92400E)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'What to ask the host:\n• Verify booking listed by ${listing.sellerName}\n• Confirm reservation date ($dateStr)\n• Confirm name change / handover policy',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            icon: const Icon(Icons.call_rounded, size: 16),
-            label: const Text('Call Host Now', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-            onPressed: () async {
-              final uri = Uri.parse('tel:${phone.replaceAll(RegExp(r'[^\d+]'), '')}');
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri);
-              } else {
-                Clipboard.setData(ClipboardData(text: phone));
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(content: Text('Phone copied: $phone')),
-                  );
-                }
-              }
-            },
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close', style: TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.bold)),
+            ),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppTheme.primaryGreen,
+                side: const BorderSide(color: AppTheme.primaryGreen),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              ),
+              icon: const Icon(Icons.location_on_rounded, size: 15, color: AppTheme.primaryGreen),
+              label: const Text('Google Maps', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+              onPressed: () => _openGoogleMaps(context, listing),
+            ),
+            if (isNumberRevealed) ...[
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF25D366),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+                icon: const Icon(Icons.chat_rounded, size: 15),
+                label: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                onPressed: () => _openWhatsApp(context, phone, listing),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+                icon: const Icon(Icons.call_rounded, size: 15),
+                label: const Text('Call Host', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                onPressed: () async {
+                  final cleanDigits = phone.replaceAll(RegExp(r'[^\d+]'), '');
+                  final uri = Uri.parse('tel:$cleanDigits');
+                  Clipboard.setData(ClipboardData(text: phone));
+                  try {
+                    if (await canLaunchUrl(uri)) {
+                      await launchUrl(uri);
+                    } else {
+                      await launchUrl(uri, mode: LaunchMode.externalApplication);
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Phone number copied: $phone'),
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    }
+                  }
+                },
+              ),
+            ] else
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                ),
+                icon: const Icon(Icons.visibility_rounded, size: 16),
+                label: const Text('Show Number', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                onPressed: () {
+                  setDialogState(() => isNumberRevealed = true);
+                  Clipboard.setData(ClipboardData(text: phone));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Host Phone Number: $phone (Revealed & Copied!)'),
+                      behavior: SnackBarBehavior.floating,
+                      duration: const Duration(seconds: 3),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -621,7 +814,7 @@ class BookingDetailScreen extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('Seller Deposit Lost:', style: TextStyle(color: AppTheme.badgeRed, fontWeight: FontWeight.w600)),
+                                const Text('Seller Deposit:', style: TextStyle(color: AppTheme.badgeRed, fontWeight: FontWeight.w600)),
                                 Text('-${currency.format(listing.depositLost)}',
                                     style: const TextStyle(color: AppTheme.badgeRed, fontWeight: FontWeight.bold)),
                               ],
@@ -710,6 +903,7 @@ class BookingDetailScreen extends StatelessWidget {
     final desc = listing.booking.description.isNotEmpty
         ? listing.booking.description
         : 'Confirmed non-refundable booking reassignment for ${listing.booking.title}. Contact the seller directly to arrange the booking transfer. Host contact details are provided above for direct verification.';
+    final reason = listing.cancellationReason;
 
     return Container(
       width: double.infinity,
@@ -744,6 +938,50 @@ class BookingDetailScreen extends StatelessWidget {
             desc,
             style: const TextStyle(fontSize: 13.5, height: 1.55, color: AppTheme.textDark),
           ),
+          if (reason != null && reason.trim().isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.help_outline_rounded, size: 17, color: Color(0xFFD97706)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Reason for Reselling',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          reason.trim(),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFF78350F),
+                            height: 1.35,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -920,8 +1158,8 @@ class BookingDetailScreen extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          icon: const Icon(Icons.phone_rounded, size: 14),
-                          label: const Text('Call Host / Desk', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                          icon: const Icon(Icons.support_agent_rounded, size: 15),
+                          label: const Text('Contact Service Provider / Host', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
                           onPressed: () => _showProviderContactDialog(context, listing),
                         ),
                       ),
