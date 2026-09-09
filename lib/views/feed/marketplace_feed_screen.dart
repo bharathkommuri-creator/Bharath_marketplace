@@ -47,16 +47,12 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
           : AppBar(
               title: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: AppTheme.lightMintBg,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
                     child: Image.asset(
-                      'assets/images/logo.png',
-                      width: 26,
-                      height: 26,
+                      'assets/images/app_icon.png',
+                      width: 32,
+                      height: 32,
                       fit: BoxFit.contain,
                     ),
                   ),
@@ -186,91 +182,6 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                       ],
                     ),
 
-                  const SizedBox(height: 12),
-
-                  // Horizontal Quick City Chips
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        // "All India" Chip
-                        GestureDetector(
-                          onTap: () => marketplace.setAllLocations(),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            margin: const EdgeInsets.only(right: 8),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                            decoration: BoxDecoration(
-                              color: isAll ? AppTheme.primaryGreen : Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: isAll ? AppTheme.primaryGreen : AppTheme.borderLight,
-                                width: 1.3,
-                              ),
-                              boxShadow: isAll
-                                  ? [BoxShadow(color: AppTheme.primaryGreen.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 2))]
-                                  : [],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.public_rounded, size: 13, color: isAll ? Colors.white : AppTheme.textMuted),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'All India',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: isAll ? Colors.white : AppTheme.textDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        // Popular Cities Chips
-                        ...LocationService.popularLocations.map((loc) {
-                          final isSelected = !isAll &&
-                              userLoc.city.toLowerCase() == loc.city.toLowerCase();
-                          return GestureDetector(
-                            onTap: () => marketplace.setUserLocation(loc),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              margin: const EdgeInsets.only(right: 8),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                              decoration: BoxDecoration(
-                                color: isSelected ? AppTheme.primaryGreen : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: isSelected ? AppTheme.primaryGreen : AppTheme.borderLight,
-                                  width: 1.3,
-                                ),
-                                boxShadow: isSelected
-                                    ? [BoxShadow(color: AppTheme.primaryGreen.withOpacity(0.25), blurRadius: 8, offset: const Offset(0, 2))]
-                                    : [],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.location_on_rounded, size: 13, color: isSelected ? Colors.white : const Color(0xFF3B82F6)),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    loc.city,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: isSelected ? Colors.white : AppTheme.textDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

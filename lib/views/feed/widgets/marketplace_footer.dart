@@ -190,15 +190,13 @@ class MarketplaceFooter extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                color: AppTheme.primaryGreen,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Center(
-                child: Text('⇄', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/images/app_icon.png',
+                width: 30,
+                height: 30,
+                fit: BoxFit.contain,
               ),
             ),
             const SizedBox(width: 8),

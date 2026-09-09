@@ -8,7 +8,7 @@ class HowItWorksBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: AppTheme.lightMintBg,
         borderRadius: BorderRadius.circular(16),
@@ -22,7 +22,7 @@ class HowItWorksBanner extends StatelessWidget {
               Icon(Icons.connect_without_contact_rounded, color: AppTheme.primaryGreen, size: 20),
               SizedBox(width: 8),
               Text(
-                'How ResaleHub Connects Parties',
+                'How ResaleHub Works',
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
@@ -31,14 +31,30 @@ class HowItWorksBanner extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildStep('1', 'Seller Posts Ad', 'Original buyer lists unused booking'), 
-              const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppTheme.textMuted),
-              _buildStep('2', 'Host Verifies', 'Provider details & policy checked'),
-              const Icon(Icons.arrow_forward_ios_rounded, size: 12, color: AppTheme.textMuted),
-              _buildStep('3', 'Direct Connect', 'Buyer & seller connect to handover'),
+              _buildStep(
+                '1',
+                Icons.list_alt_rounded,
+                'Seller Lists',
+                'Share booking & host contact details',
+              ),
+              _buildArrow(),
+              _buildStep(
+                '2',
+                Icons.chat_bubble_outline_rounded,
+                'Buyer Chats',
+                'Talk with seller & host directly',
+              ),
+              _buildArrow(),
+              _buildStep(
+                '3',
+                Icons.verified_rounded,
+                'Booking Confirmed',
+                'Host approves & transfers booking',
+              ),
             ],
           ),
         ],
@@ -46,19 +62,46 @@ class HowItWorksBanner extends StatelessWidget {
     );
   }
 
-  Widget _buildStep(String num, String title, String sub) {
+  Widget _buildArrow() {
+    return const Padding(
+      padding: EdgeInsets.only(top: 14),
+      child: Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTheme.textMuted),
+    );
+  }
+
+  Widget _buildStep(String num, IconData icon, String title, String sub) {
     return Expanded(
       child: Column(
         children: [
-          CircleAvatar(
-            radius: 12,
-            backgroundColor: AppTheme.primaryGreen,
-            child: Text(
-              num,
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-            ),
+          Stack(
+            alignment: Alignment.topRight,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryGreen.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: AppTheme.primaryGreen, size: 18),
+              ),
+              Container(
+                width: 16,
+                height: 16,
+                decoration: const BoxDecoration(
+                  color: AppTheme.primaryGreen,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    num,
+                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
             title,
             textAlign: TextAlign.center,
@@ -68,7 +111,7 @@ class HowItWorksBanner extends StatelessWidget {
           Text(
             sub,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted, height: 1.35),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
