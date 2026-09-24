@@ -8,6 +8,7 @@ import 'providers/auth_provider.dart';
 import 'providers/chat_notification_provider.dart';
 import 'providers/marketplace_provider.dart';
 import 'providers/transfer_provider.dart';
+import 'services/in_app_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'views/auth/auth_screen.dart';
 import 'views/navigation/main_navigation_shell.dart';
@@ -54,6 +55,7 @@ class ResaleMarketplaceApp extends StatelessWidget {
       // The home is no longer hardcoded to MarketplaceFeedScreen.
       child: MaterialApp(
         title: 'ResaleHub - Booking Resale Marketplace',
+        navigatorKey: InAppNotificationService.navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
         initialRoute: '/',

@@ -2,17 +2,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/in_app_notification_service.dart';
 
-/// Tracks unread message counts per private thread for the logged-in user.
+/// Tracks unread message counts per private thread for the logged-in user,
+/// and triggers in-app heads-up notifications with sound/haptics when new
+/// messages arrive.
 ///
-/// Uses Supabase Realtime to listen for new messages in threads where
-/// the current user is either the buyer or the seller (via RLS).
+/// Uses Supabase Realtime with a periodic 15-second polling fallback to ensure
+/// mobile devices never miss notifications even on unstable mobile network connections.
 ///
 /// Keyed by [threadId] = "{listingId}_{buyerId}" — the private conversation scope.
 class ChatNotificationProvider extends ChangeNotifier {
   static final _db = Supabase.instance.client;
   static const _table = 'transfer_chats';
   static const _prefPrefix = 'chat_last_seen_';
+  static const _prefNotifKey = 'notifications_enabled';
 
   /// threadId → unread count
   final Map<String, int> _unreadCounts = {};
@@ -20,14 +24,25 @@ class ChatNotificationProvider extends ChangeNotifier {
   /// threadId → last seen DateTime (persisted in SharedPreferences)
   final Map<String, DateTime> _lastSeen = {};
 
+  /// threadId → last notified message ID or timestamp (to prevent duplicate banners)
+  final Set<String> _notifiedMessageIds = {};
+
   /// Set of active threadIds involving this user (for showing badge on nav icon)
   final Set<String> _activeThreadIds = {};
 
   SharedPreferences? _prefs;
   RealtimeChannel? _channel;
+  Timer? _pollingTimer;
   bool _initialized = false;
   String _currentUserId = '';
   List<String> _userOwnedListingIds = [];
+
+  /// Whether in-app notifications are enabled (persisted in SharedPreferences).
+  bool _notificationsEnabled = true;
+
+  /// The thread currently being viewed by the user (if any).
+  /// Notifications for this thread will not show a floating banner to avoid distraction.
+  String? _currentOpenThreadId;
 
   /// Total unread messages across all private threads.
   int get totalUnread => _unreadCounts.values.fold(0, (a, b) => a + b);
@@ -40,6 +55,33 @@ class ChatNotificationProvider extends ChangeNotifier {
 
   // Backward compat
   Set<String> get userChatListingIds => _activeThreadIds;
+
+  /// Whether in-app notifications are currently enabled.
+  bool get notificationsEnabled => _notificationsEnabled;
+
+  /// Toggle notifications on/off. Persists choice and starts/stops polling.
+  Future<void> setNotificationsEnabled(bool value) async {
+    _notificationsEnabled = value;
+    await _prefs?.setBool(_prefNotifKey, value);
+    if (value) {
+      // Restart polling when turned on
+      _startPollingTimer();
+    } else {
+      // Stop polling when turned off
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
+    }
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Lifecycle & Active Thread
+  // ---------------------------------------------------------------------------
+
+  /// Sets the currently active/open thread in view.
+  void setCurrentOpenThread(String? threadId) {
+    _currentOpenThreadId = threadId;
+  }
 
   // ---------------------------------------------------------------------------
   // Init
@@ -57,12 +99,25 @@ class ChatNotificationProvider extends ChangeNotifier {
     if (!_initialized) {
       _initialized = true;
       _prefs = await SharedPreferences.getInstance();
+      // Load persisted notifications setting (default: enabled)
+      _notificationsEnabled = _prefs?.getBool(_prefNotifKey) ?? true;
       _loadLastSeen();
       _subscribeRealtime();
+      if (_notificationsEnabled) _startPollingTimer();
     }
 
     await _syncUserOwnedListings();
-    await _fetchInitialUnreads();
+    await _fetchInitialUnreads(isFirstLoad: true);
+  }
+
+  /// Periodic 15-second polling fallback to safeguard mobile WebSocket drops.
+  void _startPollingTimer() {
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
+      if (_currentUserId.isNotEmpty && _initialized) {
+        await _fetchInitialUnreads(isFirstLoad: false);
+      }
+    });
   }
 
   Future<void> _syncUserOwnedListings() async {
@@ -99,29 +154,35 @@ class ChatNotificationProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _fetchInitialUnreads() async {
+  Future<void> _fetchInitialUnreads({bool isFirstLoad = true}) async {
     if (_currentUserId.isEmpty) return;
     try {
       await _syncUserOwnedListings();
 
       final rows = await _db
           .from(_table)
-          .select('thread_id, ad_id, buyer_id, sender_id, created_at')
-          .order('created_at', ascending: false);
+          .select('id, thread_id, ad_id, buyer_id, sender_id, sender_name, message, created_at')
+          .order('created_at', ascending: false)
+          .limit(100);
 
       _activeThreadIds.clear();
       final Map<String, int> counts = {};
 
       for (final row in rows) {
+        final msgId = row['id']?.toString() ?? '';
         final threadId = row['thread_id']?.toString() ?? '';
         final adId = row['ad_id']?.toString() ?? '';
         if (threadId.isEmpty) continue;
 
         final senderId = row['sender_id']?.toString() ?? '';
+        final senderName = row['sender_name']?.toString() ?? 'User';
+        final messageText = row['message']?.toString() ?? 'Sent a message';
         final buyerId = row['buyer_id']?.toString() ??
             (threadId.contains('_') ? threadId.split('_').last : '');
 
-        final isBuyer = buyerId == _currentUserId || threadId.endsWith('_$_currentUserId');
+        final isBuyer = buyerId == _currentUserId ||
+            threadId.endsWith('_$_currentUserId') ||
+            threadId.contains(_currentUserId);
         final isSeller = _userOwnedListingIds.contains(adId);
         final isSender = senderId == _currentUserId;
 
@@ -135,6 +196,17 @@ class ChatNotificationProvider extends ChangeNotifier {
 
             if (createdAt.isAfter(lastSeen)) {
               counts[threadId] = (counts[threadId] ?? 0) + 1;
+
+              // If this is a new message discovered via polling that wasn't notified yet
+              if (!isFirstLoad && msgId.isNotEmpty && !_notifiedMessageIds.contains(msgId)) {
+                _notifiedMessageIds.add(msgId);
+                _triggerInAppNotification(
+                  senderName: senderName,
+                  message: messageText,
+                  threadId: threadId,
+                  adId: adId,
+                );
+              }
             }
           }
         }
@@ -158,18 +230,24 @@ class ChatNotificationProvider extends ChangeNotifier {
           table: _table,
           callback: (payload) async {
             final newRow = payload.newRecord;
+            final msgId = newRow['id']?.toString() ?? '';
             final threadId = newRow['thread_id']?.toString() ?? '';
             final adId = newRow['ad_id']?.toString() ?? '';
             final senderId = newRow['sender_id']?.toString() ?? '';
+            final senderName = newRow['sender_name']?.toString() ?? 'User';
+            final messageText = newRow['message']?.toString() ?? 'New message';
+
             if (threadId.isEmpty) return;
 
-            // Ignore messages sent by me
+            // Ignore messages sent by current user
             if (senderId == _currentUserId) return;
 
             final buyerId = newRow['buyer_id']?.toString() ??
                 (threadId.contains('_') ? threadId.split('_').last : '');
 
-            var isBuyer = buyerId == _currentUserId || threadId.endsWith('_$_currentUserId');
+            var isBuyer = buyerId == _currentUserId ||
+                threadId.endsWith('_$_currentUserId') ||
+                threadId.contains(_currentUserId);
             var isSeller = _userOwnedListingIds.contains(adId);
 
             if (!isBuyer && !isSeller && adId.isNotEmpty) {
@@ -196,11 +274,42 @@ class ChatNotificationProvider extends ChangeNotifier {
               if (createdAt.isAfter(lastSeen)) {
                 _unreadCounts[threadId] = (_unreadCounts[threadId] ?? 0) + 1;
                 notifyListeners();
+
+                if (msgId.isNotEmpty) {
+                  _notifiedMessageIds.add(msgId);
+                }
+
+                // Trigger in-app notification banner
+                _triggerInAppNotification(
+                  senderName: senderName,
+                  message: messageText,
+                  threadId: threadId,
+                  adId: adId,
+                );
               }
             }
           },
         )
         .subscribe();
+  }
+
+  void _triggerInAppNotification({
+    required String senderName,
+    required String message,
+    required String threadId,
+    required String adId,
+  }) {
+    // Suppress if notifications are disabled by the user
+    if (!_notificationsEnabled) return;
+    // Suppress notification banner if user is currently inside this chat room
+    if (_currentOpenThreadId == threadId) return;
+
+    InAppNotificationService.showNotification(
+      title: '💬 $senderName',
+      body: message,
+      adId: adId,
+      threadId: threadId,
+    );
   }
 
   /// Mark a thread as active (e.g. when user sends their first message).
@@ -232,16 +341,21 @@ class ChatNotificationProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
     _channel?.unsubscribe();
     super.dispose();
   }
 
   void reset() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
     _channel?.unsubscribe();
     _channel = null;
     _unreadCounts.clear();
     _lastSeen.clear();
     _activeThreadIds.clear();
+    _notifiedMessageIds.clear();
     _initialized = false;
   }
 }

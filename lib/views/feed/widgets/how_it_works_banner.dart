@@ -6,116 +6,240 @@ class HowItWorksBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width >= 768;
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: isDesktop ? 16 : 10,
+        vertical: isDesktop ? 8 : 7,
+      ),
       decoration: BoxDecoration(
-        color: AppTheme.lightMintBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.2)),
+        color: const Color(0xFFF0FDF4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFBBF7D0), width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.darkForest.withOpacity(0.02),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
+      child: isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
+    );
+  }
+
+  /// Compact single-line ribbon for desktop (height ~38px)
+  Widget _buildDesktopLayout() {
+    return Row(
+      children: [
+        // Tag badge
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppTheme.primaryGreen.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.connect_without_contact_rounded, color: AppTheme.primaryGreen, size: 20),
-              SizedBox(width: 8),
+              Icon(Icons.bolt_rounded, size: 14, color: AppTheme.primaryGreen),
+              SizedBox(width: 4),
               Text(
-                'How ResaleHub Works',
+                'How It Works',
                 style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
                   color: AppTheme.darkForest,
+                  letterSpacing: 0.1,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildStep(
-                '1',
-                Icons.list_alt_rounded,
-                'Seller Lists',
-                'Share booking & host contact details',
+        ),
+        const SizedBox(width: 14),
+
+        // Step 1
+        _buildDesktopStep(
+          '1',
+          Icons.list_alt_rounded,
+          'Seller Lists',
+          'Share booking & host contact',
+        ),
+        _buildDesktopArrow(),
+
+        // Step 2
+        _buildDesktopStep(
+          '2',
+          Icons.chat_bubble_outline_rounded,
+          'Buyer Chats',
+          'Talk with seller & host directly',
+        ),
+        _buildDesktopArrow(),
+
+        // Step 3
+        _buildDesktopStep(
+          '3',
+          Icons.verified_rounded,
+          'Booking Confirmed',
+          'Host approves & transfers',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopStep(String num, IconData icon, String title, String sub) {
+    return Expanded(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 11,
+            backgroundColor: AppTheme.primaryGreen,
+            child: Text(
+              num,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
               ),
-              _buildArrow(),
-              _buildStep(
-                '2',
-                Icons.chat_bubble_outline_rounded,
-                'Buyer Chats',
-                'Talk with seller & host directly',
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: RichText(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              text: TextSpan(
+                text: '$title ',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+                children: [
+                  TextSpan(
+                    text: '· $sub',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.normal,
+                      color: AppTheme.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              _buildArrow(),
-              _buildStep(
-                '3',
-                Icons.verified_rounded,
-                'Booking Confirmed',
-                'Host approves & transfers booking',
-              ),
-            ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildArrow() {
+  Widget _buildDesktopArrow() {
     return const Padding(
-      padding: EdgeInsets.only(top: 14),
-      child: Icon(Icons.arrow_forward_ios_rounded, size: 11, color: AppTheme.textMuted),
+      padding: EdgeInsets.symmetric(horizontal: 10),
+      child: Icon(
+        Icons.arrow_forward_ios_rounded,
+        size: 11,
+        color: AppTheme.textMuted,
+      ),
     );
   }
 
-  Widget _buildStep(String num, IconData icon, String title, String sub) {
+  /// Compact 2-line layout for mobile (height ~56px)
+  Widget _buildMobileLayout() {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.bolt_rounded, size: 12, color: AppTheme.primaryGreen),
+            SizedBox(width: 4),
+            Text(
+              'HOW RESALEHUB WORKS',
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+                color: AppTheme.darkForest,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            _buildMobileStep('1', 'Seller Lists', 'Share booking info'),
+            _buildMobileArrow(),
+            _buildMobileStep('2', 'Buyer Chats', 'Talk with both'),
+            _buildMobileArrow(),
+            _buildMobileStep('3', 'Confirmed', 'Host reassigns'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileStep(String num, String title, String sub) {
     return Expanded(
-      child: Column(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Stack(
-            alignment: Alignment.topRight,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryGreen.withOpacity(0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: AppTheme.primaryGreen, size: 18),
+          CircleAvatar(
+            radius: 9,
+            backgroundColor: AppTheme.primaryGreen,
+            child: Text(
+              num,
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
               ),
-              Container(
-                width: 16,
-                height: 16,
-                decoration: const BoxDecoration(
-                  color: AppTheme.primaryGreen,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: Text(
-                    num,
-                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textDark,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textDark),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            sub,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: AppTheme.textMuted, height: 1.35),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+                Text(
+                  sub,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    color: AppTheme.textMuted,
+                    height: 1.1,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMobileArrow() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 4),
+      child: Icon(
+        Icons.arrow_forward_ios_rounded,
+        size: 9,
+        color: AppTheme.textMuted,
       ),
     );
   }

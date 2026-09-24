@@ -45,6 +45,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        context.read<ChatNotificationProvider>().setCurrentOpenThread(widget.threadId);
         context.read<ChatNotificationProvider>().markAsRead(widget.threadId);
       }
     });
@@ -52,6 +53,9 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
 
   @override
   void dispose() {
+    try {
+      context.read<ChatNotificationProvider>().setCurrentOpenThread(null);
+    } catch (_) {}
     _msgController.dispose();
     _scrollController.dispose();
     super.dispose();

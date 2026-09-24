@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -5,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/chat_notification_provider.dart';
 import '../../theme/app_theme.dart';
 
 class ProfileAccountScreen extends StatefulWidget {
@@ -260,6 +262,10 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 20),
+
+            // ── Notification Settings Card ──────────────────────────────────────
+            _NotificationSettingsCard(),
             const SizedBox(height: 28),
 
             // Sign Out Button
@@ -317,6 +323,180 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
       trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppTheme.textMuted),
       onTap: onTap,
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notification Settings Card (extracted as separate StatefulWidget so it
+// can handle async permission flow without rebuilding the whole screen).
+// ─────────────────────────────────────────────────────────────────────────────
+class _NotificationSettingsCard extends StatefulWidget {
+  @override
+  State<_NotificationSettingsCard> createState() => _NotificationSettingsCardState();
+}
+
+class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
+  bool _requesting = false;
+
+  Future<void> _onToggle(BuildContext context, bool value) async {
+    final notifProvider = context.read<ChatNotificationProvider>();
+
+    if (value && !kIsWeb && Platform.isAndroid) {
+      // On Android 13+ (API 33+), we need to show a rationale dialog before
+      // enabling, because POST_NOTIFICATIONS is a runtime permission.
+      setState(() => _requesting = true);
+      try {
+        final granted = await _requestAndroidNotificationPermission(context);
+        if (!granted) {
+          setState(() => _requesting = false);
+          return; // User denied — keep notifications off
+        }
+      } catch (_) {}
+      setState(() => _requesting = false);
+    }
+
+    await notifProvider.setNotificationsEnabled(value);
+  }
+
+  Future<bool> _requestAndroidNotificationPermission(BuildContext context) async {
+    // Show a nice explanation dialog first
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.lightMintBg,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.notifications_active_rounded, color: AppTheme.primaryGreen, size: 22),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Enable Notifications', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Allow ResaleHub to send you in-app banners when you receive new messages or booking updates.\n\nYou can turn this off at any time from Settings.',
+          style: TextStyle(fontSize: 13.5, height: 1.55),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not now', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notifProvider = context.watch<ChatNotificationProvider>();
+    final isEnabled = notifProvider.notificationsEnabled;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: isEnabled ? AppTheme.lightMintBg : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    isEnabled ? Icons.notifications_active_rounded : Icons.notifications_off_outlined,
+                    color: isEnabled ? AppTheme.primaryGreen : AppTheme.textMuted,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Text(
+                  'Notifications',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.textDark),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+
+          // Main toggle
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: SwitchListTile.adaptive(
+              value: isEnabled,
+              onChanged: _requesting ? null : (v) => _onToggle(context, v),
+              activeColor: AppTheme.primaryGreen,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              secondary: _requesting
+                  ? const SizedBox(
+                      width: 20, height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryGreen),
+                    )
+                  : null,
+              title: const Text(
+                'In-App Message Alerts',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppTheme.textDark),
+              ),
+              subtitle: Text(
+                isEnabled
+                    ? 'You\'ll see a banner when a new message arrives'
+                    : 'Notifications are paused — tap to re-enable',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isEnabled ? AppTheme.textMuted : Colors.red.shade400,
+                ),
+              ),
+            ),
+          ),
+          if (isEnabled) ...[
+            const Divider(height: 1, indent: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 13, color: AppTheme.primaryGreen.withOpacity(0.7)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Banners appear for new messages and booking updates. Auto-checks every 15 seconds.',
+                      style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted, height: 1.45),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+        ],
+      ),
     );
   }
 }
