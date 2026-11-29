@@ -688,7 +688,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               await ChatService.deleteAllMessages(widget.threadId);
-              if (mounted) {
+              if (context.mounted) {
                 context.read<ChatNotificationProvider>().removeActiveChat(widget.threadId);
                 if (Navigator.canPop(context)) Navigator.pop(context);
               }

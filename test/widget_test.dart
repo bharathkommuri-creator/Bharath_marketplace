@@ -46,10 +46,26 @@ void main() {
       ),
     );
 
-    expect(find.text('How ResaleHub Connects Parties'), findsOneWidget);
-    expect(find.text('Seller Posts Ad'), findsOneWidget);
-    expect(find.text('Host Verifies'), findsOneWidget);
-    expect(find.text('Direct Connect'), findsOneWidget);
+    expect(find.text('How It Works'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains('Seller Lists'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains('Buyer Chats'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is RichText && w.text.toPlainText().contains('Booking Confirmed'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('TC-WIDGET-002: CategorySelector renders category items',

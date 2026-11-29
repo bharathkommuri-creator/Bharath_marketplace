@@ -139,7 +139,6 @@ void main() {
   for (final sz in [16, 32, 48, 64, 128, 256]) {
     icoImages.add(img.copyResize(transparentIcon, width: sz, height: sz, interpolation: img.Interpolation.cubic));
   }
-  final icoBytes = img.encodeIco(icoImages.last, singleFrame: false);
   // Using encodeIco on the list of frames
   final multiIcoBytes = _buildMultiIco(icoImages);
   File('windows/runner/resources/app_icon.ico').writeAsBytesSync(multiIcoBytes);

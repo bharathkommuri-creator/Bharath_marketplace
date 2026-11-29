@@ -256,9 +256,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
     if (profile == null) return;
 
     ResaleListing? listing = thread.listing;
-    if (listing == null) {
-      listing = await marketplace.getOrFetchListing(thread.adId);
-    }
+    listing ??= await marketplace.getOrFetchListing(thread.adId);
 
     if (listing == null) {
       if (!context.mounted) return;

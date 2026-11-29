@@ -988,10 +988,6 @@ class BookingDetailScreen extends StatelessWidget {
   }
 
   Widget _buildDirectContactSection(BuildContext context, ResaleListing listing) {
-    final providerPhone = listing.booking.providerPhone.isNotEmpty
-        ? listing.booking.providerPhone
-        : '+91 98765 43210';
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),

@@ -7,6 +7,8 @@ import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('TC-LIST: MarketplaceProvider Unit Tests', () {
     late MarketplaceProvider marketplaceProvider;
 
