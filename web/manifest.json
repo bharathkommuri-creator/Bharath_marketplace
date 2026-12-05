@@ -1,11 +1,11 @@
 {
-    "name": "resale_marketplace",
-    "short_name": "resale_marketplace",
+    "name": "ResaleHub",
+    "short_name": "ResaleHub",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#053D25",
     "theme_color": "#053D25",
-    "description": "A new Flutter project.",
+    "description": "ResaleHub - Verified Booking Resale Marketplace",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

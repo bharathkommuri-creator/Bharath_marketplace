@@ -18,15 +18,52 @@ import 'views/seller/create_listing_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Load secrets from .env file (excluded from git via .gitignore)
-  await dotenv.load(fileName: '.env');
+  // Prefer compile-time --dart-define-from-file=.env (avoids Netlify Drop skipping dotfiles)
+  String supabaseUrl = const String.fromEnvironment('SUPABASE_URL');
+  String supabaseAnonKey = const String.fromEnvironment('SUPABASE_ANON_KEY');
+  String sentryDsn = const String.fromEnvironment('SENTRY_DSN');
+
+  if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
+    try {
+      await dotenv.load(fileName: '.env');
+      if (supabaseUrl.isEmpty) {
+        supabaseUrl = dotenv.env['SUPABASE_URL'] ?? '';
+      }
+      if (supabaseAnonKey.isEmpty) {
+        supabaseAnonKey = dotenv.env['SUPABASE_ANON_KEY'] ?? '';
+      }
+      if (sentryDsn.isEmpty) {
+        sentryDsn = dotenv.env['SENTRY_DSN'] ?? '';
+      }
+    } catch (e) {
+      debugPrint('[main] dotenv load skipped: $e');
+    }
+  }
+
+  if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
+    runApp(
+      const MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Configuration error: SUPABASE_URL / SUPABASE_ANON_KEY missing.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
 
   await Supabase.initialize(
-    url: dotenv.env['SUPABASE_URL']!,
-    publishableKey: dotenv.env['SUPABASE_ANON_KEY']!,
+    url: supabaseUrl,
+    publishableKey: supabaseAnonKey,
   );
-
-  final sentryDsn = dotenv.env['SENTRY_DSN'] ?? '';
 
   await SentryFlutter.init(
     (options) {

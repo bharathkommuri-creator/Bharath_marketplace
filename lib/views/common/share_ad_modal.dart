@@ -45,7 +45,7 @@ class ShareAdModal extends StatelessWidget {
       final origin = Uri.base.origin;
       return '$origin/ad?id=${listing.id}';
     }
-    return 'https://resalehub.app/ad?id=${listing.id}';
+    return 'https://resalehub.in/ad?id=${listing.id}';
   }
 
   String _getShareMessage(String url) {
