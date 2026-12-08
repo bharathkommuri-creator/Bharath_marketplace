@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import '../../../models/resale_listing.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../theme/app_theme.dart';
 import '../../common/share_ad_modal.dart';
 import '../../detail/booking_detail_screen.dart';
@@ -20,6 +22,8 @@ class _ListingCardState extends State<ListingCard> {
   @override
   Widget build(BuildContext context) {
     final listing = widget.listing;
+    // Guests see the ad itself but not who the host is (login required).
+    final isGuest = !Provider.of<AuthProvider>(context).isLoggedIn;
     final currencyFormatter = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
     final isMobile = MediaQuery.of(context).size.width < 600;
     final imageHeight = isMobile ? 115.0 : 140.0;
@@ -297,11 +301,11 @@ class _ListingCardState extends State<ListingCard> {
                     // Provider / Host
                     Row(
                       children: [
-                        Icon(Icons.business_rounded, size: isMobile ? 11 : 13, color: AppTheme.textMuted),
+                        Icon(isGuest ? Icons.lock_outline_rounded : Icons.business_rounded, size: isMobile ? 11 : 13, color: AppTheme.textMuted),
                         const SizedBox(width: 3),
                         Expanded(
                           child: Text(
-                            listing.booking.providerName,
+                            isGuest ? 'Log in to see host details' : listing.booking.providerName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: isMobile ? 10 : 11, color: AppTheme.textMuted),

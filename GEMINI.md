@@ -41,6 +41,7 @@ lib/
 │   └── mock_data_service.dart    # Fallback/sample models used in tests & demos
 └── views/
     ├── auth/auth_screen.dart     # Login, Sign Up, Magic Link, Forgot Password UI
+    ├── auth/auth_guard.dart      # requireLogin() helper, AuthGuard (deep links), GuestLoginPrompt (account tabs)
     ├── navigation/               # main_navigation_shell.dart & page_route_resolvers.dart
     ├── feed/                     # marketplace_feed_screen.dart + banner, cards, filters, footer
     ├── detail/                   # booking_detail_screen.dart + 3-party chat & status stepper
@@ -53,8 +54,9 @@ lib/
 
 ### Routing & Entry Flow
 - [`lib/main.dart`](lib/main.dart) registers `MultiProvider` (`AuthProvider`, `MarketplaceProvider`, `TransferProvider`, `ChatNotificationProvider`) and sets `InAppNotificationService.navigatorKey`.
-- `AuthGate` enforces login before entering `MainNavigationShell` and initializes `ChatNotificationProvider` with the current user ID and owned listing IDs.
-- Named/URL routes handled in `onGenerateRoute`: `/ad?id=...` (`AdPageResolver`), `/chat?id=...` (`ChatPageResolver`), `/create-ad` (`CreateListingScreen`), fallback `AuthGate`.
+- `AuthGate` is the app home and is **open to guests**: everyone lands on the marketplace feed and can browse ads. It initializes `ChatNotificationProvider` only for logged-in users and calls `reset()` on logout.
+- **Guest mode (OLX/Quikr style):** top-right **Log In** button (desktop navbar + mobile feed app bar) opens `AuthScreen(popOnLogin: true)` via `requireLogin(context)` (`lib/views/auth/auth_guard.dart`); the login page closes itself on success. Guests see ad cards, photo, price, location and description, but **not** the seller name/profile, host/provider name, host phone, map link or chat (`ListingCard` and `BookingDetailScreen` check `AuthProvider.isLoggedIn`). Chats / My Ads / Account tabs show `GuestLoginPrompt`; Post Ad calls `requireLogin` first.
+- Named/URL routes handled in `onGenerateRoute`: `/ad?id=...` (`AdPageResolver`, public), `/chat?id=...` (`ChatPageResolver`, wrapped in `AuthGuard`), `/create-ad` (`CreateListingScreen`, wrapped in `AuthGuard`), fallback `AuthGate`.
 
 ### Chat & Notifications Architecture
 - Private conversations are scoped by `threadId = "{listingId}_{buyerId}"` in `transfer_chats`.
@@ -75,6 +77,7 @@ lib/
   - `Enable email provider` and `Allow new users to sign up` are **ON**; **`Confirm email` is currently OFF** because Supabase's built-in mailer is capped at **2 emails/hour** (`email rate limit exceeded`). Keep it OFF until Custom SMTP (Resend/Brevo/etc.) is configured.
   - **Auth URL Configuration:** `Site URL` = `https://resalehub.in`. Keep `https://resalehub.in/**`, `https://www.resalehub.in/**`, `http://localhost:8080/**`, and `http://localhost:*/**` in **Redirect URLs** so both production and local development (`Uri.base.origin` in `auth_provider.dart`) work.
   - **Shared DB Warning:** Local `.env` currently points to the same live Supabase project as `https://resalehub.in`. Avoid destructive writes during local testing, or introduce `.env.dev` once real user traffic grows.
+  - **Guest data exposure (known limitation):** Guest hiding of seller/host/phone is **UI-level only**. `resale_listings` / `bookings` / `profiles` SELECT policies are `USING (true)` and the anon key ships in the web bundle, so anyone can still read `provider_phone`, `map_url`, seller IDs via the Supabase REST API. For real protection, move contact fields behind an authenticated-only view/RPC or column-level policy (backlog item 9).
 
 ### Web Hosting, DNS & Local Preview
 - **Hosting:** Netlify project `resalehub-app` (`netlify.toml` publishes `build/web` with SPA rewrite `/* -> /index.html 200` and security headers; `web/_redirects` mirrors the SPA rule).
@@ -123,4 +126,5 @@ lib/
 7. **Custom SMTP & Environment Split:**
    - Configure Custom SMTP (Resend/Brevo) in Supabase before re-enabling `Confirm email` or promoting Password Reset / Magic Links in production.
    - Separate dev vs prod Supabase projects (`.env` vs `.env.prod`) once live users onboard.
-8. **Docs Sync:** Keep `PROJECT_DOCUMENTATION.md` and `TEST_CASES_DOCUMENT.md` updated as store/auth changes land.
+8. **Docs Sync:** Keep `PROJECT_DOCUMENTATION.md` and `TEST_CASES_DOCUMENT.md` updated as store/auth changes land (add TC-GUEST-001..003 from `test/widget_test.dart`).
+9. **Server-side guest protection:** Hide `provider_phone`, `map_url`, seller identity from anon users at the database level (authenticated-only view/RPC or column privileges) so guest restrictions can't be bypassed through the REST API.

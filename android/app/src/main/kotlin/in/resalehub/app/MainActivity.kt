@@ -1,4 +1,4 @@
-package com.example.resale_marketplace
+package `in`.resalehub.app
 
 import io.flutter.embedding.android.FlutterActivity
 

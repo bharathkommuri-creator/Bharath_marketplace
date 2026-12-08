@@ -4,6 +4,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../services/location_service.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_guard.dart';
 import 'widgets/category_selector.dart';
 import 'widgets/how_it_works_banner.dart';
 import 'widgets/listing_card.dart';
@@ -64,6 +65,10 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                 ],
               ),
               actions: [
+                // Guests get a Log In button (top-right); logged-in users get Logout.
+                if (!authProvider.isLoggedIn)
+                  _buildLoginPill(context)
+                else
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
@@ -347,6 +352,39 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLoginPill(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 14),
+      child: Center(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => requireLogin(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryGreen,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.login_rounded, size: 15, color: Colors.white),
+                  SizedBox(width: 5),
+                  Text(
+                    'Log In',
+                    style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_notification_provider.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_guard.dart';
 import '../chats/chats_list_screen.dart';
 import '../feed/marketplace_feed_screen.dart';
 import '../my_ads/my_ads_screen.dart';
@@ -19,23 +20,55 @@ class MainNavigationShell extends StatefulWidget {
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _currentIndex = 0;
 
-  final List<Widget> _pages = const [
-    MarketplaceFeedScreen(),
-    ChatsListScreen(),
-    MyAdsScreen(),
-    ProfileAccountScreen(),
-  ];
-
   void _onTabTapped(int index) {
     setState(() {
       _currentIndex = index;
     });
   }
 
+  /// Posting an ad needs an account: guests get the login screen first.
+  Future<void> _openPostAd() async {
+    final loggedIn = await requireLogin(context);
+    if (!loggedIn || !mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 768;
     final authProvider = context.watch<AuthProvider>();
+    final loggedIn = authProvider.isLoggedIn;
+
+    // Guests can browse the feed; the account tabs show a login prompt instead.
+    final pages = <Widget>[
+      const MarketplaceFeedScreen(),
+      loggedIn
+          ? const ChatsListScreen()
+          : const GuestLoginPrompt(
+              icon: Icons.chat_bubble_outline_rounded,
+              title: 'Log in to see your chats',
+              message:
+                  'Chat directly with sellers and hosts about the deals you are interested in.',
+            ),
+      loggedIn
+          ? const MyAdsScreen()
+          : const GuestLoginPrompt(
+              icon: Icons.confirmation_number_outlined,
+              title: 'Log in to manage your ads',
+              message: 'Post, edit and track your own resale ads.',
+            ),
+      loggedIn
+          ? const ProfileAccountScreen()
+          : const GuestLoginPrompt(
+              icon: Icons.person_outline_rounded,
+              title: 'Log in to your account',
+              message:
+                  'Create a free account or log in to post ads and chat with sellers and hosts.',
+            ),
+    ];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -43,7 +76,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       extendBody: true,
       body: IndexedStack(
         index: _currentIndex,
-        children: _pages,
+        children: pages,
       ),
       bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context),
     );
@@ -132,12 +165,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 // "+ Post Free Ad" Action Button
                 ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateListingScreen()),
-                    );
-                  },
+                  onPressed: _openPostAd,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFD97706),
                     foregroundColor: Colors.white,
@@ -154,7 +182,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 const SizedBox(width: 14),
 
-                // User Profile & Logout Pill
+                // User Profile & Logout Pill (guests see a Log In button instead)
+                if (!auth.isLoggedIn)
+                  _buildGuestLoginButton(context)
+                else
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
@@ -211,6 +242,25 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Top-right "Log In" button shown to guests on desktop.
+  Widget _buildGuestLoginButton(BuildContext context) {
+    return ElevatedButton.icon(
+      onPressed: () => requireLogin(context),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppTheme.primaryGreen,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: const Icon(Icons.login_rounded, size: 18),
+      label: const Text(
+        'Log In',
+        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
       ),
     );
   }
@@ -310,12 +360,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildPostAdCapsule(BuildContext context) {
     return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const CreateListingScreen()),
-        );
-      },
+      onTap: _openPostAd,
       borderRadius: BorderRadius.circular(22),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

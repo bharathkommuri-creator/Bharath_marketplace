@@ -8,6 +8,7 @@ import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
+import '../auth/auth_guard.dart';
 import '../chats/chat_detail_screen.dart';
 import '../feed/marketplace_feed_screen.dart';
 import '../common/share_ad_modal.dart';
@@ -499,6 +500,9 @@ class BookingDetailScreen extends StatelessWidget {
     final listing = liveListing;
     final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
     final isOwner = authProvider.currentProfile != null && authProvider.currentProfile!.id == listing.sellerId;
+    // Guests can read the ad (photo, price, location, description) but seller,
+    // host details and contact options require a login.
+    final isGuest = !authProvider.isLoggedIn;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -724,7 +728,8 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
 
-                      // Seller info row (clickable profile link)
+                      // Seller info row (clickable profile link) - hidden for guests
+                      if (!isGuest)
                       GestureDetector(
                         onTap: () => Navigator.push(
                           context,
@@ -848,7 +853,10 @@ class BookingDetailScreen extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Direct Reachout Contact Box (Seller & Service Provider Phone)
-                      _buildDirectContactSection(context, listing),
+                      // Guests only see a login prompt instead of any contact details.
+                      isGuest
+                          ? _buildGuestContactLock(context)
+                          : _buildDirectContactSection(context, listing),
                       const SizedBox(height: 20),
 
                       // Booking Metadata Info Grid
@@ -861,9 +869,9 @@ class BookingDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(width: 12),
                           _buildInfoTile(
-                            Icons.business_rounded,
+                            isGuest ? Icons.lock_outline_rounded : Icons.business_rounded,
                             'Host / Provider',
-                            listing.booking.providerName,
+                            isGuest ? 'Log in to view' : listing.booking.providerName,
                           ),
                         ],
                       ),
@@ -982,6 +990,50 @@ class BookingDetailScreen extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// Shown to guests in place of seller/host contact details.
+  Widget _buildGuestContactLock(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.cardWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.lock_outline_rounded, color: AppTheme.primaryGreen, size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Log in to contact the seller & host',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.textDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Seller and host details, chat and phone numbers are available to logged-in members. It only takes a minute to sign up.',
+            style: TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.textMuted),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => requireLogin(context),
+              icon: const Icon(Icons.login_rounded, size: 18),
+              label: const Text('Log In / Sign Up', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
         ],
       ),
     );

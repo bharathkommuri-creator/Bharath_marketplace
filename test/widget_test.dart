@@ -5,10 +5,14 @@ import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
+import 'package:resale_marketplace/services/mock_data_service.dart';
+import 'package:resale_marketplace/views/auth/auth_guard.dart';
 import 'package:resale_marketplace/views/auth/auth_screen.dart';
+import 'package:resale_marketplace/views/detail/booking_detail_screen.dart';
 import 'package:resale_marketplace/views/detail/widgets/tri_party_status_stepper.dart';
 import 'package:resale_marketplace/views/feed/widgets/category_selector.dart';
 import 'package:resale_marketplace/views/feed/widgets/how_it_works_banner.dart';
+import 'package:resale_marketplace/views/feed/widgets/listing_card.dart';
 
 void main() {
   testWidgets('TC-AUTH-002: AuthGate shows AuthScreen when logged out',
@@ -103,6 +107,83 @@ void main() {
     expect(find.text('2. Buyer Connected'), findsOneWidget);
     expect(find.text('3. Host Verified'), findsOneWidget);
     expect(find.text('4. Handover Done'), findsOneWidget);
+  });
+
+  // ---------------------------------------------------------------------------
+  // Guest browsing (not logged in)
+  // ---------------------------------------------------------------------------
+
+  testWidgets('TC-GUEST-001: GuestLoginPrompt shows a Log In / Sign Up button',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+        child: const MaterialApp(
+          home: GuestLoginPrompt(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'Log in to see your chats',
+            message: 'Chat with sellers and hosts.',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Log in to see your chats'), findsOneWidget);
+    expect(find.text('Log In / Sign Up'), findsOneWidget);
+  });
+
+  testWidgets('TC-GUEST-002: guest ListingCard hides the host name',
+      (WidgetTester tester) async {
+    final listing = MockDataService.getInitialListings().first;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [ChangeNotifierProvider(create: (_) => AuthProvider())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(width: 320, height: 330, child: ListingCard(listing: listing)),
+          ),
+        ),
+      ),
+    );
+
+    // Ad itself is visible...
+    expect(find.text(listing.booking.title), findsOneWidget);
+    // ...but who the host is, is not.
+    expect(find.text(listing.booking.providerName), findsNothing);
+    expect(find.text('Log in to see host details'), findsOneWidget);
+  });
+
+  testWidgets('TC-GUEST-003: guest ad page hides seller/host/contact details',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final listing = MockDataService.getInitialListings().first;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+        ],
+        child: MaterialApp(home: BookingDetailScreen(listing: listing)),
+      ),
+    );
+
+    // Ad content is visible to guests.
+    expect(find.text(listing.booking.title), findsWidgets);
+    expect(find.text('Description & Booking Inclusions'), findsOneWidget);
+
+    // Seller / host identity and contact options are not.
+    expect(find.text('Log in to contact the seller & host'), findsOneWidget);
+    expect(find.text('Log In / Sign Up'), findsOneWidget);
+    expect(find.text('Chat with Seller'), findsNothing);
+    expect(find.text('Contact Service Provider / Host'), findsNothing);
+    expect(find.textContaining(listing.sellerName), findsNothing);
+    expect(find.text(listing.booking.providerName), findsNothing);
   });
 }
 

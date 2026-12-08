@@ -357,5 +357,6 @@ class ChatNotificationProvider extends ChangeNotifier {
     _activeThreadIds.clear();
     _notifiedMessageIds.clear();
     _initialized = false;
+    notifyListeners();
   }
 }

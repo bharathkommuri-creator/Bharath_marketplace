@@ -5,7 +5,11 @@ import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  /// When true (screen was pushed from a guest action such as the top-right
+  /// "Log In" button) the screen closes itself as soon as login succeeds.
+  final bool popOnLogin;
+
+  const AuthScreen({super.key, this.popOnLogin = false});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -13,6 +17,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   bool _isSignUp = false;
+  bool _popScheduled = false;
 
   // Login Controllers (empty by default for real user input)
   final _loginIdentifierController = TextEditingController();
@@ -186,6 +191,17 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Close the login page automatically once the user is logged in.
+    final isLoggedIn = context.watch<AuthProvider>().isLoggedIn;
+    if (widget.popOnLogin && isLoggedIn && !_popScheduled) {
+      _popScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(

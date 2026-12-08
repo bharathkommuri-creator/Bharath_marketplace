@@ -193,6 +193,13 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Clears any stale error so a re-opened login screen starts clean.
+  void clearError() {
+    if (_lastError == null) return;
+    _lastError = null;
+    notifyListeners();
+  }
+
   /// Production Supabase Logout
   Future<void> logout() async {
     try {
