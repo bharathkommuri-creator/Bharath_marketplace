@@ -121,7 +121,7 @@ class MarketplaceProvider extends ChangeNotifier {
   static const String _listingSelectColumns = '''
     id, title, category, location, event_date, original_price,
     deposit_paid, resale_price, provider_name, is_verified,
-    image_url, cancellation_reason, status, created_at, seller_id,
+    image_url, image_urls, cancellation_reason, status, created_at, seller_id,
     provider_phone, description, map_url,
     profiles!resale_listings_seller_id_fkey(full_name)
   ''';
@@ -298,6 +298,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    List<String> imageUrls = const [],
     String mapUrl = '',
   }) async {
     _requireNonBlank(sellerId, 'Seller ID');
@@ -329,7 +330,13 @@ class MarketplaceProvider extends ChangeNotifier {
       throw ArgumentError('Choose a valid listing category.');
     }
 
-    final resolvedImageUrl = _resolveImageUrl(imageUrl);
+    final normalizedUrls = _normalizeImageUrls(imageUrls);
+    final coverCandidate =
+        normalizedUrls.isNotEmpty ? normalizedUrls.first : imageUrl;
+    final resolvedImageUrl = _resolveImageUrl(coverCandidate);
+    final persistedImageUrls = normalizedUrls.isNotEmpty
+        ? normalizedUrls
+        : (imageUrl.trim().isNotEmpty ? <String>[resolvedImageUrl] : <String>[]);
     final listingId = _uuid.v4();
     final discount =
         (((originalPrice - resalePrice) / originalPrice) * 100).round();
@@ -352,13 +359,14 @@ class MarketplaceProvider extends ChangeNotifier {
           'provider_phone': providerPhone.trim(),
           'description': description.trim(),
           'image_url': resolvedImageUrl,
+          'image_urls': persistedImageUrls,
           'map_url': mapUrl.trim(),
           'cancellation_reason': cancellationReason.trim(),
           'status': 'listed',
           'is_verified': false,
         });
       } catch (insertErr) {
-        // Fallback if map_url column is not yet in Supabase schema
+        // Fallback if image_urls or map_url column is not yet in Supabase schema
         debugPrint('[MarketplaceProvider] Primary insert fallback: $insertErr');
         await Supabase.instance.client.from('resale_listings').insert({
           'id': listingId,
@@ -401,6 +409,7 @@ class MarketplaceProvider extends ChangeNotifier {
       eventDate: eventDate,
       location: location.trim(),
       imageUrl: resolvedImageUrl,
+      imageUrls: persistedImageUrls,
       isVerified: false,
       providerPhone: providerPhone.trim(),
       description: description.trim(),
@@ -440,6 +449,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    List<String> imageUrls = const [],
     String mapUrl = '',
   }) =>
       createListing(
@@ -457,6 +467,7 @@ class MarketplaceProvider extends ChangeNotifier {
         description: description,
         cancellationReason: cancellationReason,
         imageUrl: imageUrl,
+        imageUrls: imageUrls,
         mapUrl: mapUrl,
       );
 
@@ -479,6 +490,7 @@ class MarketplaceProvider extends ChangeNotifier {
     String providerPhone = '',
     String description = '',
     String imageUrl = '',
+    List<String> imageUrls = const [],
     String mapUrl = '',
   }) async {
     _requireNonBlank(sellerId, 'Seller ID');
@@ -506,7 +518,13 @@ class MarketplaceProvider extends ChangeNotifier {
       throw ArgumentError('Choose a valid listing category.');
     }
 
-    final resolvedImageUrl = _resolveImageUrl(imageUrl);
+    final normalizedUrls = _normalizeImageUrls(imageUrls);
+    final coverCandidate =
+        normalizedUrls.isNotEmpty ? normalizedUrls.first : imageUrl;
+    final resolvedImageUrl = _resolveImageUrl(coverCandidate);
+    final persistedImageUrls = normalizedUrls.isNotEmpty
+        ? normalizedUrls
+        : (imageUrl.trim().isNotEmpty ? <String>[resolvedImageUrl] : <String>[]);
     final discount =
         (((originalPrice - resalePrice) / originalPrice) * 100).round();
 
@@ -523,6 +541,7 @@ class MarketplaceProvider extends ChangeNotifier {
       'provider_phone': providerPhone.trim(),
       'description': description.trim(),
       'image_url': resolvedImageUrl,
+      'image_urls': persistedImageUrls,
       'map_url': mapUrl.trim(),
       'cancellation_reason': cancellationReason.trim(),
     };
@@ -582,6 +601,7 @@ class MarketplaceProvider extends ChangeNotifier {
       eventDate: eventDate,
       location: location.trim(),
       imageUrl: resolvedImageUrl,
+      imageUrls: persistedImageUrls,
       isVerified: false,
       providerPhone: providerPhone.trim(),
       description: description.trim(),
@@ -618,8 +638,16 @@ class MarketplaceProvider extends ChangeNotifier {
     required String listingId,
     required String sellerId,
     String? imageUrl,
+    List<String> imageUrls = const [],
   }) async {
     try {
+      final existing = _listings.where((l) => l.id == listingId).firstOrNull;
+      final urlsToDelete = <String>{
+        if (imageUrl != null && imageUrl.isNotEmpty) imageUrl,
+        ...imageUrls,
+        if (existing != null) ...existing.booking.galleryImages,
+      };
+
       // 1. Delete from Supabase PostgreSQL table (RLS verifies seller_id = auth.uid())
       await Supabase.instance.client
           .from('resale_listings')
@@ -630,9 +658,9 @@ class MarketplaceProvider extends ChangeNotifier {
       // 2. Remove from local in-memory listings
       _listings.removeWhere((l) => l.id == listingId);
 
-      // 3. Remove image from storage bucket if present
-      if (imageUrl != null && imageUrl.isNotEmpty) {
-        StorageService.deleteListingImage(imageUrl);
+      // 3. Remove all listing photos from storage bucket
+      if (urlsToDelete.isNotEmpty) {
+        await StorageService.deleteListingImages(urlsToDelete);
       }
 
       notifyListeners();
@@ -773,6 +801,14 @@ class MarketplaceProvider extends ChangeNotifier {
         final sellerName =
             profileMap?['full_name'] as String? ?? 'Verified Seller';
 
+        final parsedUrls = _extractRowImageUrls(row['image_urls']);
+        final coverRaw = (row['image_url'] as String?) ?? '';
+        final resolvedCover = _resolveImageUrl(
+          coverRaw.trim().isNotEmpty
+              ? coverRaw
+              : (parsedUrls.isNotEmpty ? parsedUrls.first : ''),
+        );
+
         final booking = Booking(
           id: 'b-${row['id']}',
           title: row['title'] ?? 'Resale Slot',
@@ -786,7 +822,8 @@ class MarketplaceProvider extends ChangeNotifier {
           eventDate: DateTime.tryParse(row['event_date'] ?? '') ??
               DateTime.now().add(const Duration(days: 30)),
           location: row['location'] ?? 'Location TBD',
-          imageUrl: _resolveImageUrl(row['image_url'] ?? ''),
+          imageUrl: resolvedCover,
+          imageUrls: parsedUrls,
           isVerified: row['is_verified'] ?? false,
           providerPhone: row['provider_phone'] ?? '',
           description: row['description'] ?? '',
@@ -819,6 +856,27 @@ class MarketplaceProvider extends ChangeNotifier {
     if (value.trim().isEmpty) {
       throw ArgumentError('$fieldName cannot be empty or blank.');
     }
+  }
+
+  List<String> _normalizeImageUrls(List<String> rawUrls) {
+    final valid = <String>[];
+    for (final raw in rawUrls) {
+      if (valid.length >= 5) break;
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+      final uri = Uri.tryParse(trimmed);
+      if (uri != null && uri.hasAbsolutePath && uri.scheme == 'https') {
+        valid.add(trimmed);
+      }
+    }
+    return valid;
+  }
+
+  List<String> _extractRowImageUrls(dynamic raw) {
+    if (raw is! List) return const [];
+    return _normalizeImageUrls(
+      raw.map((e) => e?.toString() ?? '').toList(growable: false),
+    );
   }
 
   String _resolveImageUrl(String imageUrl) {

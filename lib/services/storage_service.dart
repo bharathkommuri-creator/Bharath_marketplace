@@ -83,21 +83,46 @@ class StorageService {
     return bustedUrl;
   }
 
+  /// Returns `true` when [publicUrl] points to an object inside `listing-images`.
+  static bool isManagedListingImageUrl(String publicUrl) {
+    return _extractListingStoragePath(publicUrl) != null;
+  }
+
+  static String? _extractListingStoragePath(String publicUrl) {
+    final trimmed = publicUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return null;
+    final pathSegments = uri.pathSegments;
+    final bucketIndex = pathSegments.indexOf(_bucket);
+    if (bucketIndex == -1 || bucketIndex + 1 >= pathSegments.length) {
+      return null;
+    }
+    return pathSegments.sublist(bucketIndex + 1).join('/');
+  }
+
   /// Deletes a listing image from storage by its full URL.
   /// Silently ignores errors (image may have already been deleted).
   static Future<void> deleteListingImage(String publicUrl) async {
+    await deleteListingImages([publicUrl]);
+  }
+
+  /// Deletes multiple listing images from Supabase Storage in a single batch.
+  /// Non-Supabase / fallback stock URLs are safely ignored.
+  static Future<void> deleteListingImages(Iterable<String> publicUrls) async {
     try {
-      final uri = Uri.tryParse(publicUrl);
-      if (uri == null) return;
-
-      final pathSegments = uri.pathSegments;
-      final bucketIndex = pathSegments.indexOf(_bucket);
-      if (bucketIndex == -1 || bucketIndex + 1 >= pathSegments.length) return;
-
-      final storagePath = pathSegments.sublist(bucketIndex + 1).join('/');
-      await _storage.from(_bucket).remove([storagePath]);
+      final paths = <String>{};
+      for (final url in publicUrls) {
+        final storagePath = _extractListingStoragePath(url);
+        if (storagePath != null && storagePath.isNotEmpty) {
+          paths.add(storagePath);
+        }
+      }
+      if (paths.isEmpty) return;
+      await _storage.from(_bucket).remove(paths.toList());
+      debugPrint('[StorageService] Removed ${paths.length} listing image(s).');
     } catch (e) {
-      debugPrint('[StorageService] deleteListingImage notice: $e');
+      debugPrint('[StorageService] deleteListingImages notice: $e');
     }
   }
 }

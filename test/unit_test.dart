@@ -1,9 +1,12 @@
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
+import 'package:resale_marketplace/services/image_processing_service.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
 
 void main() {
@@ -238,6 +241,69 @@ void main() {
       expect(messages.any((m) => m.senderRole == UserRole.seller), isTrue);
       expect(messages.any((m) => m.senderRole == UserRole.serviceProvider), isTrue);
       expect(messages.any((m) => m.senderRole == UserRole.buyer), isTrue);
+    });
+  });
+
+  group('TC-IMG: Multi-Photo Compression, Watermark & Fallback Tests', () {
+    test('TC-IMG-001: Resizes >1280px image, watermarks bottom-right, compresses JPEG', () async {
+      final rawCanvas = img.Image(width: 1920, height: 1440);
+      img.fill(rawCanvas, color: img.ColorRgb8(230, 236, 242));
+      final rawPng = Uint8List.fromList(img.encodePng(rawCanvas));
+
+      final outBytes = await ImageProcessingService.processAndWatermark(rawPng);
+      expect(outBytes.lengthInBytes, lessThanOrEqualTo(175 * 1024));
+
+      final decodedOut = img.decodeJpg(outBytes);
+      expect(decodedOut, isNotNull);
+      expect(decodedOut!.width, equals(1280));
+      expect(decodedOut.height, equals(960));
+
+      // Verify bottom-right quadrant contains darkened/emerald watermark pixels
+      bool foundWatermarkDiff = false;
+      for (int y = decodedOut.height - 90; y < decodedOut.height - 10; y++) {
+        for (int x = decodedOut.width - 260; x < decodedOut.width - 10; x++) {
+          final p = decodedOut.getPixel(x, y);
+          if (p.r < 120 || p.g < 120) {
+            foundWatermarkDiff = true;
+            break;
+          }
+        }
+        if (foundWatermarkDiff) break;
+      }
+      expect(foundWatermarkDiff, isTrue);
+    });
+
+    test('TC-IMG-002: Accepts raw files up to 10 MB and rejects >10 MB', () {
+      final tenMb = Uint8List(ImageProcessingService.maxRawFileSizeBytes);
+      expect(() => ImageProcessingService.validateRawSize(tenMb), returnsNormally);
+
+      final overTenMb = Uint8List(ImageProcessingService.maxRawFileSizeBytes + 1);
+      expect(
+        () => ImageProcessingService.validateRawSize(overTenMb),
+        throwsArgumentError,
+      );
+    });
+
+    test('TC-IMG-003: Booking.galleryImages preserves legacy image_url fallback', () {
+      final legacy = Booking.fromJson({
+        'id': 'b-legacy',
+        'title': 'Legacy Hotel',
+        'image_url': 'https://example.com/cover.jpg',
+      });
+      expect(legacy.galleryImages, equals(['https://example.com/cover.jpg']));
+
+      final multi = Booking.fromJson({
+        'id': 'b-multi',
+        'title': 'Multi Photo Resort',
+        'image_url': 'https://example.com/1.jpg',
+        'image_urls': [
+          'https://example.com/1.jpg',
+          'https://example.com/2.jpg',
+          'https://example.com/3.jpg',
+        ],
+      });
+      expect(multi.galleryImages.length, equals(3));
+      expect(multi.imageUrl, equals('https://example.com/1.jpg'));
     });
   });
 }

@@ -165,25 +165,59 @@ class _ListingCardState extends State<ListingCard> {
                       ),
                     ),
 
-                  // Category Chip
+                  // Category Chip + Optional Multi-Photo Count Badge
                   Positioned(
                     bottom: isMobile ? 5 : 8,
                     left: isMobile ? 6 : 10,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 8, vertical: isMobile ? 2 : 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.7),
-                        borderRadius: BorderRadius.circular(isMobile ? 4 : 6),
-                      ),
-                      child: Text(
-                        listing.booking.category.toUpperCase(),
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: isMobile ? 8.5 : 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: isMobile ? 5 : 8, vertical: isMobile ? 2 : 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.7),
+                            borderRadius: BorderRadius.circular(isMobile ? 4 : 6),
+                          ),
+                          child: Text(
+                            listing.booking.category.toUpperCase(),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: isMobile ? 8.5 : 10,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (listing.booking.galleryImages.length > 1) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: EdgeInsets.symmetric(horizontal: isMobile ? 4.5 : 6, vertical: isMobile ? 2 : 3),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.72),
+                              borderRadius: BorderRadius.circular(isMobile ? 4 : 6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.photo_library_outlined,
+                                  color: const Color(0xFF22C55E),
+                                  size: isMobile ? 9 : 10.5,
+                                ),
+                                const SizedBox(width: 2.5),
+                                Text(
+                                  '1/${listing.booking.galleryImages.length}',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: isMobile ? 8.5 : 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
 

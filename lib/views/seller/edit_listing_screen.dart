@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../services/image_processing_service.dart';
 import '../../services/location_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_theme.dart';
@@ -34,11 +35,11 @@ class _EditListingScreenState extends State<EditListingScreen> {
 
   late String _selectedCategory;
   late DateTime _eventDate;
-  late String _currentImageUrl;
+  final List<_EditablePhotoSlot> _photoSlots = [];
+  final List<String> _removedExistingUrls = [];
   int _calculatedDiscount = 0;
-  Uint8List? _newPickedImageBytes;
-  String? _newPickedImageExt;
   bool _isSaving = false;
+  String _saveProgressText = '';
 
   final List<String> _categoryOptions = const [
     'Hotels',
@@ -69,7 +70,17 @@ class _EditListingScreenState extends State<EditListingScreen> {
     _eventDate = b.eventDate.isAfter(DateTime.now())
         ? b.eventDate
         : DateTime.now().add(const Duration(days: 7));
-    _currentImageUrl = b.imageUrl;
+
+    // Seed up to 5 existing photos (skip stock Unsplash fallback when no user photos exist)
+    final isDefaultStockOnly = b.imageUrls.isEmpty &&
+        b.imageUrl.contains('images.unsplash.com/photo-1566073771259-6a8506099945');
+    if (!isDefaultStockOnly) {
+      for (final url in b.galleryImages.take(ImageProcessingService.maxPhotosPerListing)) {
+        if (url.trim().isNotEmpty) {
+          _photoSlots.add(_EditablePhotoSlot.existing(url.trim()));
+        }
+      }
+    }
     _recalculateDiscount();
   }
 
@@ -102,22 +113,23 @@ class _EditListingScreenState extends State<EditListingScreen> {
     }
   }
 
-  Future<void> _pickNewImage() async {
+  Future<void> _pickAdditionalPhotos() async {
+    final remaining =
+        ImageProcessingService.maxPhotosPerListing - _photoSlots.length;
+    if (remaining <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You can attach up to 5 photos per listing.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final picker = ImagePicker();
     if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
-      final picked = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-        maxWidth: 1200,
-      );
-      if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
-        setState(() {
-          _newPickedImageBytes = bytes;
-          _newPickedImageExt = ext;
-        });
-      }
+      final files = await picker.pickMultiImage();
+      await _appendPickedEditFiles(files, remaining);
       return;
     }
 
@@ -131,32 +143,98 @@ class _EditListingScreenState extends State<EditListingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Change Listing Photo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            Text(
+              'Add Listing Photos (${_photoSlots.length}/5)',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
             ListTile(
-              leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryGreen),
-              title: const Text('Take Photo'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
+              leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF15803D)),
+              title: Text('Choose from Gallery (up to $remaining)'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_rounded, color: AppTheme.primaryGreen),
-              title: const Text('Choose from Gallery'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
+              leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFF15803D)),
+              title: const Text('Take Photo with Camera'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
           ],
         ),
       ),
     );
     if (source == null) return;
-    final picked = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1200);
-    if (picked != null) {
-      final bytes = await picked.readAsBytes();
-      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
-      setState(() {
-        _newPickedImageBytes = bytes;
-        _newPickedImageExt = ext;
-      });
+
+    if (source == ImageSource.gallery) {
+      final files = await picker.pickMultiImage();
+      await _appendPickedEditFiles(files, remaining);
+    } else {
+      final shot = await picker.pickImage(source: ImageSource.camera);
+      if (shot != null) {
+        await _appendPickedEditFiles([shot], remaining);
+      }
     }
+  }
+
+  Future<void> _appendPickedEditFiles(List<XFile> files, int remaining) async {
+    if (files.isEmpty) return;
+
+    final added = <_EditablePhotoSlot>[];
+    int oversizedCount = 0;
+    final capped = files.length > remaining;
+
+    for (final file in files.take(remaining)) {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) continue;
+      if (bytes.lengthInBytes > ImageProcessingService.maxRawFileSizeBytes) {
+        oversizedCount++;
+        continue;
+      }
+      added.add(_EditablePhotoSlot.local(bytes));
+    }
+
+    if (!mounted) return;
+    if (added.isNotEmpty) {
+      setState(() => _photoSlots.addAll(added));
+    }
+
+    if (oversizedCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$oversizedCount photo(s) exceeded the 10 MB raw file limit and were skipped.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else if (capped) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Maximum 5 photos per listing reached.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _setAsCover(int index) {
+    if (index <= 0 || index >= _photoSlots.length) return;
+    setState(() {
+      final selected = _photoSlots.removeAt(index);
+      _photoSlots.insert(0, selected);
+    });
+  }
+
+  void _removePhotoAt(int index) {
+    if (index < 0 || index >= _photoSlots.length) return;
+    final removed = _photoSlots[index];
+    setState(() {
+      _photoSlots.removeAt(index);
+      if (removed.existingUrl != null &&
+          StorageService.isManagedListingImageUrl(removed.existingUrl!)) {
+        _removedExistingUrls.add(removed.existingUrl!);
+      }
+    });
   }
 
   @override
@@ -406,7 +484,11 @@ class _EditListingScreenState extends State<EditListingScreen> {
                               )
                             : const Icon(Icons.check_circle_outline_rounded, size: 20),
                         label: Text(
-                          _isSaving ? 'Saving Changes...' : 'Save & Update Ad',
+                          _isSaving
+                              ? (_saveProgressText.isNotEmpty
+                                  ? _saveProgressText
+                                  : 'Saving Changes...')
+                              : 'Save & Update Ad',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -419,8 +501,17 @@ class _EditListingScreenState extends State<EditListingScreen> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
+                                  final newlyUploadedUrls = <String>[];
                                   try {
-                                    setState(() => _isSaving = true);
+                                    final totalNew = _photoSlots
+                                        .where((s) => s.localBytes != null)
+                                        .length;
+                                    setState(() {
+                                      _isSaving = true;
+                                      _saveProgressText = totalNew > 0
+                                          ? 'Optimizing & uploading 1/$totalNew...'
+                                          : 'Saving Changes...';
+                                    });
                                     final auth = Provider.of<AuthProvider>(context, listen: false);
                                     final seller = auth.currentProfile;
                                     if (seller == null) {
@@ -430,14 +521,37 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                       return;
                                     }
 
-                                    // If a new photo was picked, upload it to storage
-                                    String finalImageUrl = _currentImageUrl;
-                                    if (_newPickedImageBytes != null) {
-                                      finalImageUrl = await StorageService.uploadListingImageBytes(
-                                        bytes: _newPickedImageBytes!,
-                                        extension: _newPickedImageExt ?? 'jpg',
-                                        userId: seller.id,
-                                      );
+                                    // Build ordered gallery URLs (keep existing + watermark/upload new)
+                                    final finalImageUrls = <String>[];
+                                    int uploadedIdx = 0;
+                                    for (final slot in _photoSlots) {
+                                      if (slot.existingUrl != null) {
+                                        finalImageUrls.add(slot.existingUrl!);
+                                      } else if (slot.localBytes != null) {
+                                        uploadedIdx++;
+                                        if (mounted) {
+                                          setState(() {
+                                            _saveProgressText =
+                                                'Optimizing & uploading $uploadedIdx/$totalNew...';
+                                          });
+                                        }
+                                        final watermarked =
+                                            await ImageProcessingService.processAndWatermark(
+                                          slot.localBytes!,
+                                        );
+                                        final url =
+                                            await StorageService.uploadListingImageBytes(
+                                          bytes: watermarked,
+                                          extension: 'jpg',
+                                          userId: seller.id,
+                                        );
+                                        newlyUploadedUrls.add(url);
+                                        finalImageUrls.add(url);
+                                      }
+                                    }
+
+                                    if (mounted) {
+                                      setState(() => _saveProgressText = 'Updating Ad...');
                                     }
 
                                     await marketplace.updateListing(
@@ -454,9 +568,15 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                       cancellationReason: _reasonController.text.trim(),
                                       providerPhone: _providerPhoneController.text.trim(),
                                       description: _descriptionController.text.trim(),
-                                      imageUrl: finalImageUrl,
+                                      imageUrl: finalImageUrls.isNotEmpty ? finalImageUrls.first : '',
+                                      imageUrls: finalImageUrls,
                                       mapUrl: _mapUrlController.text.trim(),
                                     );
+
+                                    // Delete any removed existing storage files ONLY after DB update succeeds
+                                    if (_removedExistingUrls.isNotEmpty) {
+                                      await StorageService.deleteListingImages(_removedExistingUrls);
+                                    }
 
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -468,6 +588,9 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                     );
                                     Navigator.pop(context, true);
                                   } catch (e) {
+                                    if (newlyUploadedUrls.isNotEmpty) {
+                                      await StorageService.deleteListingImages(newlyUploadedUrls);
+                                    }
                                     if (!context.mounted) return;
                                     final msg = e.toString().replaceFirst('Exception: ', '');
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -478,7 +601,12 @@ class _EditListingScreenState extends State<EditListingScreen> {
                                       ),
                                     );
                                   } finally {
-                                    if (mounted) setState(() => _isSaving = false);
+                                    if (mounted) {
+                                      setState(() {
+                                        _isSaving = false;
+                                        _saveProgressText = '';
+                                      });
+                                    }
                                   }
                                 }
                               },
@@ -992,88 +1120,274 @@ class _EditListingScreenState extends State<EditListingScreen> {
   }
 
   Widget _buildPhotoSection() {
+    const emeraldBright = Color(0xFF22C55E);
+    const emeraldDeep = Color(0xFF15803D);
+    final count = _photoSlots.length;
+    final canAddMore = count < ImageProcessingService.maxPhotosPerListing;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Listing Photo', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
-        const SizedBox(height: 8),
-
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Expanded(
+              child: Text(
+                'Listing Photos (Up to 5)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: emeraldBright.withOpacity(0.55)),
+              ),
+              child: Text(
+                '$count/${ImageProcessingService.maxPhotosPerListing} photos',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: emeraldDeep,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Tap "Set Cover" on any photo to choose your Cover image. Removed photos are deleted from storage on save.',
+          style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+        ),
+        const SizedBox(height: 10),
+        if (_isSaving && _saveProgressText.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: emeraldBright.withOpacity(0.45)),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: emeraldDeep),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _saveProgressText,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: emeraldDeep,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Container(
-          padding: const EdgeInsets.all(16),
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: const Color(0xFFF8FAFC),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppTheme.borderLight),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              // Photo Preview
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: _newPickedImageBytes != null
-                    ? Image.memory(
-                        _newPickedImageBytes!,
-                        width: 90,
-                        height: 90,
-                        fit: BoxFit.cover,
-                      )
-                    : (_currentImageUrl.isNotEmpty
-                        ? Image.network(
-                            _currentImageUrl,
-                            width: 90,
-                            height: 90,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 90,
-                              height: 90,
-                              color: AppTheme.lightMintBg,
-                              child: const Icon(Icons.image_not_supported_rounded, color: AppTheme.textMuted),
-                            ),
-                          )
-                        : Container(
-                            width: 90,
-                            height: 90,
-                            color: AppTheme.lightMintBg,
-                            child: const Icon(Icons.photo_rounded, color: AppTheme.primaryGreen),
-                          )),
-              ),
-              const SizedBox(width: 16),
-
-              // Change Photo Action
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              for (int i = 0; i < count; i++)
+                Stack(
                   children: [
-                    Text(
-                      _newPickedImageBytes != null ? 'New Photo Selected' : 'Current Photo Attached',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _newPickedImageBytes != null
-                          ? 'Will replace current photo upon saving.'
-                          : 'You can replace this photo with a new one.',
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.primaryGreen,
-                        side: const BorderSide(color: AppTheme.primaryGreen),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    GestureDetector(
+                      onTap: (_isSaving || i == 0) ? null : () => _setAsCover(i),
+                      child: MouseRegion(
+                        cursor: (_isSaving || i == 0)
+                            ? SystemMouseCursors.basic
+                            : SystemMouseCursors.click,
+                        child: Container(
+                          width: 104,
+                          height: 104,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: i == 0 ? emeraldBright : AppTheme.borderLight,
+                              width: i == 0 ? 2.2 : 1,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: _photoSlots[i].localBytes != null
+                                ? Image.memory(
+                                    _photoSlots[i].localBytes!,
+                                    width: 104,
+                                    height: 104,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Image.network(
+                                    _photoSlots[i].existingUrl!,
+                                    width: 104,
+                                    height: 104,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 104,
+                                      height: 104,
+                                      color: AppTheme.lightMintBg,
+                                      child: const Icon(
+                                        Icons.image_not_supported_rounded,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
                       ),
-                      icon: const Icon(Icons.photo_camera_rounded, size: 16),
-                      label: Text(_newPickedImageBytes != null ? 'Change Photo Again' : 'Upload New Photo', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      onPressed: _pickNewImage,
+                    ),
+                    if (i == 0)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [emeraldDeep, emeraldBright],
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.25),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.star_rounded, size: 11, color: Colors.white),
+                              SizedBox(width: 2.5),
+                              Text(
+                                'Cover',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Positioned(
+                        left: 5,
+                        right: 5,
+                        bottom: 5,
+                        child: InkWell(
+                          onTap: _isSaving ? null : () => _setAsCover(i),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 3.5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.68),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.star_border_rounded, size: 11, color: emeraldBright),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Set Cover',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    Positioned(
+                      top: 5,
+                      right: 5,
+                      child: InkWell(
+                        onTap: _isSaving ? null : () => _removePhotoAt(i),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.68),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
+              if (canAddMore)
+                InkWell(
+                  onTap: _isSaving ? null : _pickAdditionalPhotos,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 104,
+                    height: 104,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: emeraldBright.withOpacity(0.65),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.add_a_photo_outlined, color: emeraldDeep, size: 24),
+                        const SizedBox(height: 6),
+                        Text(
+                          count == 0 ? 'Add Photos' : 'Add Photo',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: emeraldDeep,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
       ],
     );
   }
+}
+
+class _EditablePhotoSlot {
+  final String? existingUrl;
+  final Uint8List? localBytes;
+
+  const _EditablePhotoSlot._({this.existingUrl, this.localBytes});
+
+  factory _EditablePhotoSlot.existing(String url) =>
+      _EditablePhotoSlot._(existingUrl: url);
+
+  factory _EditablePhotoSlot.local(Uint8List bytes) =>
+      _EditablePhotoSlot._(localBytes: bytes);
 }

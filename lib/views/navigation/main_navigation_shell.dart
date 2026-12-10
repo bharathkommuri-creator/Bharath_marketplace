@@ -42,6 +42,13 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final authProvider = context.watch<AuthProvider>();
     final loggedIn = authProvider.isLoggedIn;
 
+    // If the user logs out from the Account tab, return cleanly to Explore.
+    if (!loggedIn && _currentIndex == 3) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _currentIndex = 0);
+      });
+    }
+
     // Guests can browse the feed; the account tabs show a login prompt instead.
     final pages = <Widget>[
       const MarketplaceFeedScreen(),
@@ -78,7 +85,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         index: _currentIndex,
         children: pages,
       ),
-      bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context),
+      bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context, loggedIn),
     );
   }
 
@@ -158,8 +165,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                 _buildDesktopNavButton(1, Icons.chat_bubble_rounded, 'My Chats'),
                 const SizedBox(width: 6),
                 _buildDesktopNavButton(2, Icons.confirmation_number_rounded, 'My Ads'),
-                const SizedBox(width: 6),
-                _buildDesktopNavButton(3, Icons.person_rounded, 'Account'),
+                if (auth.isLoggedIn) ...[
+                  const SizedBox(width: 6),
+                  _buildDesktopNavButton(3, Icons.person_rounded, 'Account'),
+                ],
 
                 const SizedBox(width: 18),
 
@@ -323,7 +332,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
 
   /// Mobile Floating Capsule Dock Navigation Bar (< 768px)
-  Widget _buildMobileBottomBar(BuildContext context) {
+  Widget _buildMobileBottomBar(BuildContext context, bool isLoggedIn) {
     return SafeArea(
       child: Container(
         height: 68,
@@ -350,9 +359,38 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
               _buildCapsuleNavItem(1, Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, 'Chats'),
               _buildPostAdCapsule(context),
               _buildCapsuleNavItem(2, Icons.confirmation_number_rounded, Icons.confirmation_number_outlined, 'My Ads'),
-              _buildCapsuleNavItem(3, Icons.person_rounded, Icons.person_outline_rounded, 'Account'),
+              if (isLoggedIn)
+                _buildCapsuleNavItem(3, Icons.person_rounded, Icons.person_outline_rounded, 'Account')
+              else
+                _buildGuestLoginCapsule(context),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGuestLoginCapsule(BuildContext context) {
+    return InkWell(
+      onTap: () => requireLogin(context),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.login_rounded, color: AppTheme.primaryGreen, size: 18),
+            SizedBox(height: 2),
+            Text(
+              'Log In',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.primaryGreen,
+              ),
+            ),
+          ],
         ),
       ),
     );

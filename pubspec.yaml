@@ -17,6 +17,7 @@ dependencies:
   cupertino_icons: ^1.0.6
   flutter_dotenv: ^5.1.0   # secure secret management
   uuid: ^4.4.0             # cryptographically safe IDs
+  image: ^4.3.0            # cross-platform client-side resize, compression & watermark
   image_picker: ^1.1.2     # camera / gallery image uploads
   sentry_flutter: ^8.9.0   # production crash & performance monitoring
   http: ^1.2.1             # IP geolocation & reverse geocode lookup

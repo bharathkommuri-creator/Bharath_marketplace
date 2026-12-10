@@ -10,6 +10,7 @@ class Booking {
   final DateTime eventDate;
   final String location;
   final String imageUrl;
+  final List<String> imageUrls;
   final bool isVerified;
   final String providerPhone;
   final String description;
@@ -27,13 +28,42 @@ class Booking {
     required this.eventDate,
     required this.location,
     required this.imageUrl,
+    this.imageUrls = const [],
     this.isVerified = true,
     this.providerPhone = '',
     this.description = '',
     this.mapUrl = '',
   });
 
+  /// Ordered photo list for carousels; falls back gracefully to [imageUrl]
+  /// for legacy listings that only populated `image_url`.
+  List<String> get galleryImages {
+    final valid = imageUrls
+        .map((u) => u.trim())
+        .where((u) => u.isNotEmpty)
+        .toList(growable: false);
+    if (valid.isNotEmpty) return valid;
+    if (imageUrl.trim().isNotEmpty) return [imageUrl.trim()];
+    return const [
+      'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80',
+    ];
+  }
+
   factory Booking.fromJson(Map<String, dynamic> json) {
+    final rawList = json['image_urls'];
+    final parsedUrls = rawList is List
+        ? rawList
+            .map((e) => e?.toString().trim() ?? '')
+            .where((u) => u.isNotEmpty)
+            .toList(growable: false)
+        : const <String>[];
+    final coverUrl = (json['image_url'] as String?)?.trim();
+    final resolvedCover = (coverUrl != null && coverUrl.isNotEmpty)
+        ? coverUrl
+        : (parsedUrls.isNotEmpty
+            ? parsedUrls.first
+            : 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80');
+
     return Booking(
       id: json['id'] ?? '',
       title: json['title'] ?? '',
@@ -45,7 +75,8 @@ class Booking {
       depositPaid: (json['deposit_paid'] as num?)?.toDouble() ?? 0.0,
       eventDate: DateTime.tryParse(json['event_date'] ?? '') ?? DateTime.now().add(const Duration(days: 14)),
       location: json['location'] ?? 'Location N/A',
-      imageUrl: json['image_url'] ?? 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&auto=format&fit=crop&q=80',
+      imageUrl: resolvedCover,
+      imageUrls: parsedUrls,
       isVerified: json['verification_status'] == 'verified' || json['is_verified'] == true,
       providerPhone: json['provider_phone'] ?? '',
       description: json['description'] ?? '',

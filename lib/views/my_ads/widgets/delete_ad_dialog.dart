@@ -102,6 +102,7 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
         listingId: widget.listing.id,
         sellerId: widget.sellerId,
         imageUrl: widget.listing.booking.imageUrl,
+        imageUrls: widget.listing.booking.imageUrls,
       );
 
       if (mounted) {

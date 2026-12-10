@@ -1,3 +1,4 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -621,60 +622,8 @@ class BookingDetailScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Image with Overlays
-                Stack(
-                  children: [
-                    Image.network(
-                      listing.booking.imageUrl,
-                      height: 260,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        height: 260,
-                        color: AppTheme.lightMintBg,
-                        child: const Center(child: Icon(Icons.hotel, size: 60, color: AppTheme.primaryGreen)),
-                      ),
-                    ),
-                    Positioned(
-                      top: 16,
-                      left: 16,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primaryGreen,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '-${listing.discountPercentage}% DISCOUNT',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                        ),
-                      ),
-                    ),
-                    if (listing.booking.isVerified)
-                      Positioned(
-                        top: 16,
-                        right: 16,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6)],
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.verified, color: AppTheme.primaryGreen, size: 16),
-                              SizedBox(width: 4),
-                              Text(
-                                'Provider Verified',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppTheme.darkForest),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                // Top Photo Carousel with Overlays (multi-photo + legacy single-photo fallback)
+                _ListingPhotoCarousel(listing: listing),
 
                 Padding(
                   padding: const EdgeInsets.all(20.0),
@@ -1246,6 +1195,254 @@ class BookingDetailScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ListingPhotoCarousel extends StatefulWidget {
+  final ResaleListing listing;
+
+  const _ListingPhotoCarousel({required this.listing});
+
+  @override
+  State<_ListingPhotoCarousel> createState() => _ListingPhotoCarouselState();
+}
+
+class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
+  final PageController _pageController = PageController();
+  int _currentIndex = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int target, int total) {
+    if (target < 0 || target >= total) return;
+    _pageController.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final listing = widget.listing;
+    final photos = listing.booking.galleryImages;
+    final total = photos.length;
+    final safeIndex = _currentIndex >= total ? 0 : _currentIndex;
+
+    return SizedBox(
+      height: 280,
+      width: double.infinity,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: {
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+              },
+            ),
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: total,
+              onPageChanged: (idx) {
+                if (mounted) setState(() => _currentIndex = idx);
+              },
+              itemBuilder: (context, index) {
+                return Image.network(
+                  photos[index],
+                  height: 280,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 280,
+                    color: AppTheme.lightMintBg,
+                    child: const Center(
+                      child: Icon(Icons.hotel, size: 60, color: AppTheme.primaryGreen),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // Discount Badge
+          Positioned(
+            top: 16,
+            left: 16,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryGreen,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '-${listing.discountPercentage}% DISCOUNT',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+
+          // Provider Verified Badge
+          if (listing.booking.isVerified)
+            Positioned(
+              top: 16,
+              right: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6),
+                  ],
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.verified, color: AppTheme.primaryGreen, size: 16),
+                    SizedBox(width: 4),
+                    Text(
+                      'Provider Verified',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: AppTheme.darkForest,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Prev / Next Arrows + Dots + Counter when multiple photos exist
+          if (total > 1) ...[
+            if (safeIndex > 0)
+              Positioned(
+                left: 12,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: Material(
+                    color: Colors.black.withOpacity(0.45),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _goToPage(safeIndex - 1, total),
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(
+                          Icons.chevron_left_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (safeIndex < total - 1)
+              Positioned(
+                right: 12,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: Material(
+                    color: Colors.black.withOpacity(0.45),
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => _goToPage(safeIndex + 1, total),
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // Dot Indicators (Bottom Center)
+            Positioned(
+              bottom: 12,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withOpacity(0.45),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(total, (idx) {
+                      final isActive = idx == safeIndex;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: isActive ? 18 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isActive
+                              ? const Color(0xFF22C55E)
+                              : Colors.white.withOpacity(0.65),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            ),
+
+            // Photo Count Badge (e.g. "1/5")
+            Positioned(
+              bottom: 12,
+              right: 14,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.65),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.photo_library_outlined,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${safeIndex + 1}/$total',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

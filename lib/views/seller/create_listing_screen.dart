@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../services/image_processing_service.dart';
 import '../../services/location_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_theme.dart';
@@ -33,9 +34,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   String _selectedCategory = 'Hotels';
   DateTime _eventDate = DateTime.now().add(const Duration(days: 14));
   int _calculatedDiscount = 0;
-  Uint8List? _pickedImageBytes;
-  String? _pickedImageExt;
+  final List<Uint8List> _pickedPhotos = [];
   bool _isUploading = false;
+  String _uploadProgressText = '';
   bool _isHoveringUpload = false;
 
   final List<String> _categoryOptions = const [
@@ -63,28 +64,29 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     super.dispose();
   }
 
-  Future<void> _pickImage() async {
-    final picker = ImagePicker();
-
-    // On Web Browser or Desktop, directly open native file selector without mobile sheet
-    if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
-      final picked = await picker.pickImage(
-        source: ImageSource.gallery,
-        imageQuality: 80,
-        maxWidth: 1200,
+  Future<void> _pickImages() async {
+    final remaining =
+        ImageProcessingService.maxPhotosPerListing - _pickedPhotos.length;
+    if (remaining <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You can attach up to 5 photos per listing.'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
-      if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
-        setState(() {
-          _pickedImageBytes = bytes;
-          _pickedImageExt = ext;
-        });
-      }
       return;
     }
 
-    // On mobile devices, offer Camera or Gallery
+    final picker = ImagePicker();
+
+    // On Web Browser or Desktop, directly open native multi-file selector
+    if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
+      final files = await picker.pickMultiImage();
+      await _appendPickedFiles(files, remaining);
+      return;
+    }
+
+    // On mobile devices, offer Multi-Photo Gallery or Camera
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -95,34 +97,79 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Add Listing Photo',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Text(
+              'Add Listing Photos (${_pickedPhotos.length}/5)',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             ListTile(
-              leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryGreen),
-              title: const Text('Take Photo'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
+              leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF15803D)),
+              title: Text('Choose from Gallery (up to $remaining)'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library_rounded, color: AppTheme.primaryGreen),
-              title: const Text('Choose from Gallery'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
+              leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFF15803D)),
+              title: const Text('Take Photo with Camera'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
           ],
         ),
       ),
     );
     if (source == null) return;
-    final picked = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1200);
-    if (picked != null) {
-      final bytes = await picked.readAsBytes();
-      final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
+
+    if (source == ImageSource.gallery) {
+      final files = await picker.pickMultiImage();
+      await _appendPickedFiles(files, remaining);
+    } else {
+      final shot = await picker.pickImage(source: ImageSource.camera);
+      if (shot != null) {
+        await _appendPickedFiles([shot], remaining);
+      }
+    }
+  }
+
+  Future<void> _appendPickedFiles(List<XFile> files, int remaining) async {
+    if (files.isEmpty) return;
+
+    final toAdd = <Uint8List>[];
+    int oversizedCount = 0;
+    final capped = files.length > remaining;
+
+    for (final file in files.take(remaining)) {
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) continue;
+      if (bytes.lengthInBytes > ImageProcessingService.maxRawFileSizeBytes) {
+        oversizedCount++;
+        continue;
+      }
+      toAdd.add(bytes);
+    }
+
+    if (!mounted) return;
+    if (toAdd.isNotEmpty) {
       setState(() {
-        _pickedImageBytes = bytes;
-        _pickedImageExt = ext;
+        _pickedPhotos.addAll(toAdd);
       });
+    }
+
+    if (oversizedCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$oversizedCount photo(s) exceeded the 10 MB raw file limit and were skipped.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else if (capped) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Maximum 5 photos per listing reached.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
@@ -439,7 +486,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                               )
                             : const Icon(Icons.check_circle_outline_rounded, size: 20),
                         label: Text(
-                          _isUploading ? 'Uploading Photos...' : 'Publish Resale Ad',
+                          _isUploading
+                              ? (_uploadProgressText.isNotEmpty
+                                  ? _uploadProgressText
+                                  : 'Publishing Ad...')
+                              : 'Publish Resale Ad',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -452,8 +503,14 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
+                                  final uploadedUrls = <String>[];
                                   try {
-                                    setState(() => _isUploading = true);
+                                    setState(() {
+                                      _isUploading = true;
+                                      _uploadProgressText = _pickedPhotos.isEmpty
+                                          ? 'Publishing Ad...'
+                                          : 'Optimizing photo 1/${_pickedPhotos.length}...';
+                                    });
 
                                     final auth = Provider.of<AuthProvider>(context, listen: false);
                                     final seller = auth.currentProfile;
@@ -464,14 +521,29 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       return;
                                     }
 
-                                    // Upload image if picked locally
-                                    String imageUrl = '';
-                                    if (_pickedImageBytes != null) {
-                                      imageUrl = await StorageService.uploadListingImageBytes(
-                                        bytes: _pickedImageBytes!,
-                                        extension: _pickedImageExt ?? 'jpg',
+                                    // Compress, watermark (bottom-right), and upload up to 5 photos
+                                    for (int i = 0; i < _pickedPhotos.length; i++) {
+                                      if (mounted) {
+                                        setState(() {
+                                          _uploadProgressText =
+                                              'Optimizing & uploading ${i + 1}/${_pickedPhotos.length}...';
+                                        });
+                                      }
+                                      final watermarkedBytes =
+                                          await ImageProcessingService.processAndWatermark(
+                                        _pickedPhotos[i],
+                                      );
+                                      final uploadedUrl =
+                                          await StorageService.uploadListingImageBytes(
+                                        bytes: watermarkedBytes,
+                                        extension: 'jpg',
                                         userId: seller.id,
                                       );
+                                      uploadedUrls.add(uploadedUrl);
+                                    }
+
+                                    if (mounted) {
+                                      setState(() => _uploadProgressText = 'Saving Listing...');
                                     }
 
                                     await marketplace.addListing(
@@ -488,7 +560,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       cancellationReason: _reasonController.text.trim(),
                                       providerPhone: _providerPhoneController.text.trim(),
                                       description: _descriptionController.text.trim(),
-                                      imageUrl: imageUrl,
+                                      imageUrl: uploadedUrls.isNotEmpty ? uploadedUrls.first : '',
+                                      imageUrls: uploadedUrls,
                                       mapUrl: _mapUrlController.text.trim(),
                                     );
 
@@ -502,6 +575,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                     );
                                     Navigator.pop(context);
                                   } on ArgumentError catch (e) {
+                                    if (uploadedUrls.isNotEmpty) {
+                                      await StorageService.deleteListingImages(uploadedUrls);
+                                    }
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
@@ -511,6 +587,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       ),
                                     );
                                   } on StateError catch (e) {
+                                    if (uploadedUrls.isNotEmpty) {
+                                      await StorageService.deleteListingImages(uploadedUrls);
+                                    }
                                     if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
@@ -520,6 +599,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       ),
                                     );
                                   } catch (e) {
+                                    if (uploadedUrls.isNotEmpty) {
+                                      await StorageService.deleteListingImages(uploadedUrls);
+                                    }
                                     if (!context.mounted) return;
                                     final msg = e.toString().replaceFirst('Exception: ', '');
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -530,7 +612,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                                       ),
                                     );
                                   } finally {
-                                    if (mounted) setState(() => _isUploading = false);
+                                    if (mounted) {
+                                      setState(() {
+                                        _isUploading = false;
+                                        _uploadProgressText = '';
+                                      });
+                                    }
                                   }
                                 }
                               },
@@ -1063,128 +1150,321 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
-  // --- Photo Upload Area: Desktop Drag & Drop / File Browser ---
+  void _setAsCover(int index) {
+    if (index <= 0 || index >= _pickedPhotos.length) return;
+    setState(() {
+      final selected = _pickedPhotos.removeAt(index);
+      _pickedPhotos.insert(0, selected);
+    });
+  }
+
+  // --- Multi-Photo Upload Area (Up to 5 Photos) ---
   Widget _buildPhotoUploadSection() {
+    const emeraldBright = Color(0xFF22C55E);
+    const emeraldDeep = Color(0xFF15803D);
+    final count = _pickedPhotos.length;
+    final canAddMore = count < ImageProcessingService.maxPhotosPerListing;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Listing Photo (Optional)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
-        ),
-        const SizedBox(height: 6),
-        MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _isHoveringUpload = true),
-          onExit: (_) => setState(() => _isHoveringUpload = false),
-          child: GestureDetector(
-            onTap: _pickImage,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              height: _pickedImageBytes != null ? 200 : 130,
-              width: double.infinity,
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Expanded(
+              child: Text(
+                'Listing Photos (Optional — up to 5)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: _pickedImageBytes != null
-                    ? Colors.black87
-                    : (_isHoveringUpload ? const Color(0xFFDCFCE7) : const Color(0xFFF0FDF4)),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isHoveringUpload ? AppTheme.primaryGreen : AppTheme.primaryGreen.withOpacity(0.4),
-                  width: _isHoveringUpload ? 2.0 : 1.2,
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: emeraldBright.withOpacity(0.55)),
+              ),
+              child: Text(
+                '$count/${ImageProcessingService.maxPhotosPerListing} photos',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: emeraldDeep,
                 ),
               ),
-              child: _pickedImageBytes != null
-                  ? Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
-                          child: Image.memory(
-                            _pickedImageBytes!,
-                            fit: BoxFit.contain,
-                            width: double.infinity,
-                            height: double.infinity,
-                          ),
-                        ),
-                        Positioned(
-                          top: 10,
-                          right: 10,
-                          child: Row(
-                            children: [
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  foregroundColor: AppTheme.textDark,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                                icon: const Icon(Icons.replay_rounded, size: 14),
-                                label: const Text('Change', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                onPressed: _pickImage,
-                              ),
-                              const SizedBox(width: 8),
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.red.shade600,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                ),
-                                icon: const Icon(Icons.delete_outline_rounded, size: 14),
-                                label: const Text('Remove', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                                onPressed: () {
-                                  setState(() {
-                                    _pickedImageBytes = null;
-                                    _pickedImageExt = null;
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(50),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.primaryGreen.withOpacity(0.12),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.cloud_upload_outlined,
-                            size: 28,
-                            color: AppTheme.primaryGreen,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Click to browse photo from your computer / files',
-                          style: TextStyle(
-                            color: AppTheme.primaryGreen,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        const Text(
-                          'Supports JPG, PNG, WebP (up to 10MB)',
-                          style: TextStyle(color: AppTheme.textMuted, fontSize: 11),
-                        ),
-                      ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Tap "Set Cover" on any photo to choose your Cover image. Raw photos up to 10 MB are auto-compressed & watermarked.',
+          style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+        ),
+        const SizedBox(height: 10),
+        if (_isUploading && _uploadProgressText.isNotEmpty)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: emeraldBright.withOpacity(0.45)),
+            ),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: emeraldDeep),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _uploadProgressText,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: emeraldDeep,
                     ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
+        if (count == 0)
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _isHoveringUpload = true),
+            onExit: (_) => setState(() => _isHoveringUpload = false),
+            child: GestureDetector(
+              onTap: _isUploading ? null : _pickImages,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                height: 132,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: _isHoveringUpload ? const Color(0xFFDCFCE7) : const Color(0xFFF0FDF4),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _isHoveringUpload ? emeraldDeep : emeraldBright.withOpacity(0.55),
+                    width: _isHoveringUpload ? 2.0 : 1.2,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(50),
+                        boxShadow: [
+                          BoxShadow(
+                            color: emeraldDeep.withOpacity(0.12),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.add_photo_alternate_outlined,
+                        size: 28,
+                        color: emeraldDeep,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Click to select up to 5 photos',
+                      style: TextStyle(
+                        color: emeraldDeep,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Supports JPG, PNG, WebP (up to 10 MB each)',
+                      style: TextStyle(color: AppTheme.textMuted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        else
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.borderLight),
+            ),
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (int i = 0; i < count; i++)
+                  Stack(
+                    children: [
+                      GestureDetector(
+                        onTap: (_isUploading || i == 0) ? null : () => _setAsCover(i),
+                        child: MouseRegion(
+                          cursor: (_isUploading || i == 0)
+                              ? SystemMouseCursors.basic
+                              : SystemMouseCursors.click,
+                          child: Container(
+                            width: 108,
+                            height: 108,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: i == 0 ? emeraldBright : AppTheme.borderLight,
+                                width: i == 0 ? 2.2 : 1,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.memory(
+                                _pickedPhotos[i],
+                                width: 108,
+                                height: 108,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (i == 0)
+                        Positioned(
+                          top: 6,
+                          left: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [emeraldDeep, emeraldBright],
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.25),
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.star_rounded, size: 11, color: Colors.white),
+                                SizedBox(width: 2.5),
+                                Text(
+                                  'Cover',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        Positioned(
+                          left: 5,
+                          right: 5,
+                          bottom: 5,
+                          child: InkWell(
+                            onTap: _isUploading ? null : () => _setAsCover(i),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 3.5),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.68),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.star_border_rounded, size: 11, color: emeraldBright),
+                                  SizedBox(width: 3),
+                                  Text(
+                                    'Set Cover',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        top: 5,
+                        right: 5,
+                        child: InkWell(
+                          onTap: _isUploading
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _pickedPhotos.removeAt(i);
+                                  });
+                                },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.68),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (canAddMore)
+                  InkWell(
+                    onTap: _isUploading ? null : _pickImages,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 108,
+                      height: 108,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: emeraldBright.withOpacity(0.65),
+                          width: 1.4,
+                        ),
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add_a_photo_outlined, color: emeraldDeep, size: 24),
+                          SizedBox(height: 6),
+                          Text(
+                            'Add Photo',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: emeraldDeep,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

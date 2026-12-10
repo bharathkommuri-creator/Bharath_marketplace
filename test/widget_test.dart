@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
+import 'package:resale_marketplace/providers/chat_notification_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
@@ -13,6 +15,7 @@ import 'package:resale_marketplace/views/detail/widgets/tri_party_status_stepper
 import 'package:resale_marketplace/views/feed/widgets/category_selector.dart';
 import 'package:resale_marketplace/views/feed/widgets/how_it_works_banner.dart';
 import 'package:resale_marketplace/views/feed/widgets/listing_card.dart';
+import 'package:resale_marketplace/views/navigation/main_navigation_shell.dart';
 
 void main() {
   testWidgets('TC-AUTH-002: AuthGate shows AuthScreen when logged out',
@@ -184,6 +187,78 @@ void main() {
     expect(find.text('Contact Service Provider / Host'), findsNothing);
     expect(find.textContaining(listing.sellerName), findsNothing);
     expect(find.text(listing.booking.providerName), findsNothing);
+  });
+
+  testWidgets('TC-GUEST-004: guest navigation shows Log In and hides Account tab',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(450, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => TransferProvider()),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: MainNavigationShell()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Log In'), findsWidgets);
+    expect(find.text('Account'), findsNothing);
+  });
+
+  testWidgets('TC-MULTI-001: BookingDetailScreen renders multi-photo carousel counter',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final base = MockDataService.getInitialListings().first;
+    final multiListing = ResaleListing(
+      id: 'multi-1',
+      booking: Booking(
+        id: 'b-multi-1',
+        title: base.booking.title,
+        category: base.booking.category,
+        providerId: base.booking.providerId,
+        providerName: base.booking.providerName,
+        originalBuyerId: base.booking.originalBuyerId,
+        originalPrice: base.booking.originalPrice,
+        depositPaid: base.booking.depositPaid,
+        eventDate: base.booking.eventDate,
+        location: base.booking.location,
+        imageUrl: 'https://example.com/photo1.jpg',
+        imageUrls: const [
+          'https://example.com/photo1.jpg',
+          'https://example.com/photo2.jpg',
+          'https://example.com/photo3.jpg',
+        ],
+      ),
+      sellerId: base.sellerId,
+      sellerName: base.sellerName,
+      resalePrice: base.resalePrice,
+      discountPercentage: base.discountPercentage,
+      createdAt: base.createdAt,
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+        ],
+        child: MaterialApp(home: BookingDetailScreen(listing: multiListing)),
+      ),
+    );
+
+    expect(find.text('1/3'), findsOneWidget);
   });
 }
 
