@@ -142,17 +142,25 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (!auth.isLoggedIn && _wasLoggedIn) {
-      // User just logged out: stop polling/realtime for the previous account.
+      // User just logged out: stop polling/realtime and refresh guest-safe feed.
       _wasLoggedIn = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.read<ChatNotificationProvider>().reset();
+        if (!mounted) return;
+        context.read<ChatNotificationProvider>().reset();
+        context.read<MarketplaceProvider>().loadListings();
       });
     }
     if (auth.isLoggedIn) {
+      final justLoggedIn = !_wasLoggedIn;
       _wasLoggedIn = true;
       // Initialize chat notifications once we have a logged-in user
       final profile = auth.currentProfile;
       final userId = profile?.id ?? '';
+      if (justLoggedIn) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.read<MarketplaceProvider>().loadListings();
+        });
+      }
       if (userId.isNotEmpty) {
         final marketplace = context.read<MarketplaceProvider>();
         final ownedIds = marketplace.userListings(userId).map((l) => l.id).toList();
@@ -163,7 +171,200 @@ class _AuthGateState extends State<AuthGate> {
         );
       }
     }
+
+    if (auth.isPasswordRecovery) {
+      return const _PasswordRecoveryScreen();
+    }
+
     return const MainNavigationShell();
+  }
+}
+
+/// Displayed automatically when a user opens a Supabase password recovery link.
+class _PasswordRecoveryScreen extends StatefulWidget {
+  const _PasswordRecoveryScreen();
+
+  @override
+  State<_PasswordRecoveryScreen> createState() =>
+      _PasswordRecoveryScreenState();
+}
+
+class _PasswordRecoveryScreenState extends State<_PasswordRecoveryScreen> {
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final password = _passwordController.text;
+    final confirm = _confirmController.text;
+    if (password.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Password must be at least 6 characters long.'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+    if (password != confirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Passwords do not match.'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+      return;
+    }
+
+    final auth = context.read<AuthProvider>();
+    final updated = await auth.updatePassword(password);
+    if (!mounted) return;
+    if (updated) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password updated successfully!'),
+          backgroundColor: AppTheme.primaryGreen,
+        ),
+      );
+    } else if (auth.lastError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.lastError!),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: const Text(
+          'Set New Password',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 18,
+            color: AppTheme.darkForest,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: auth.isLoading ? null : auth.clearPasswordRecovery,
+            child: const Text('Cancel',
+                style: TextStyle(color: AppTheme.textMuted)),
+          ),
+        ],
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 420),
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppTheme.borderLight),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.lock_reset_rounded,
+                        color: AppTheme.primaryGreen, size: 28),
+                    SizedBox(width: 10),
+                    Text(
+                      'Choose a New Password',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.darkForest,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Enter a new password for your ResaleHub account.',
+                  style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                ),
+                const SizedBox(height: 20),
+                TextField(
+                  controller: _passwordController,
+                  obscureText: _obscure,
+                  decoration: InputDecoration(
+                    labelText: 'New Password',
+                    hintText: 'Minimum 6 characters',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _confirmController,
+                  obscureText: _obscure,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm Password',
+                    hintText: 'Re-enter new password',
+                    prefixIcon: Icon(Icons.lock_outline, size: 20),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: auth.isLoading ? null : _submit,
+                    child: auth.isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Save New Password',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

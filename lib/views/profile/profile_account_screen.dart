@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_notification_provider.dart';
+import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 
 class ProfileAccountScreen extends StatefulWidget {
@@ -70,6 +71,144 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _showDeleteAccountDialog(BuildContext context) async {
+    final confirmController = TextEditingController();
+    bool isDeleting = false;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final canConfirm =
+              confirmController.text.trim().toUpperCase() == 'DELETE' &&
+                  !isDeleting;
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.warning_amber_rounded,
+                      color: Colors.red.shade700, size: 22),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Delete Account',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'This permanently deletes your profile, active listings, uploaded photos, and chat history. This action cannot be undone.',
+                  style: TextStyle(
+                      fontSize: 13.5, color: AppTheme.textMuted, height: 1.5),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Type DELETE to confirm:',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textDark),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: confirmController,
+                  enabled: !isDeleting,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(
+                    hintText: 'DELETE',
+                    isDense: true,
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: isDeleting ? null : () => Navigator.pop(ctx),
+                child: const Text('Cancel',
+                    style: TextStyle(color: AppTheme.textMuted)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red.shade700,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: canConfirm
+                    ? () async {
+                        setDialogState(() => isDeleting = true);
+                        final auth = context.read<AuthProvider>();
+                        final marketplace = context.read<MarketplaceProvider>();
+                        final notifs = context.read<ChatNotificationProvider>();
+                        final userId = auth.currentProfile?.id ?? '';
+                        final imageUrls = userId.isEmpty
+                            ? <String>[]
+                            : marketplace
+                                .userListings(userId)
+                                .expand((l) => l.booking.galleryImages)
+                                .toList();
+
+                        final deleted = await auth.deleteAccount(
+                          listingImageUrls: imageUrls,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (!context.mounted) return;
+                        if (deleted) {
+                          notifs.reset();
+                          marketplace.loadListings();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'Your account and data have been permanently deleted.'),
+                              backgroundColor: AppTheme.primaryGreen,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(auth.lastError ??
+                                  'Unable to delete account right now.'),
+                              backgroundColor: Colors.red.shade700,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+                child: isDeleting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Delete Forever',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    confirmController.dispose();
   }
 
   @override
@@ -283,6 +422,29 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
                 icon: const Icon(Icons.logout_rounded, size: 18),
                 label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                 onPressed: () => auth.logout(),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Permanently Delete Account Button (App Store & Google Play requirement)
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red.shade800,
+                  side: BorderSide(color: Colors.red.shade300),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                label: const Text(
+                  'Delete Account',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+                onPressed: auth.isLoading
+                    ? null
+                    : () => _showDeleteAccountDialog(context),
               ),
             ),
             const SizedBox(height: 20),

@@ -47,6 +47,82 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Widget _buildAuthErrorBox(AuthProvider auth, {required String emailCandidate}) {
+    if (auth.lastError == null || auth.lastError!.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final showResend = auth.lastError!.toLowerCase().contains('confirm');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.red.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline_rounded,
+                  color: Colors.red.shade700, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  auth.lastError!,
+                  style: TextStyle(
+                    color: Colors.red.shade900,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (showResend) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.darkForest,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.mark_email_unread_outlined, size: 16),
+              label: const Text(
+                'Resend Confirmation Email',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+              ),
+              onPressed: auth.isLoading
+                  ? null
+                  : () async {
+                      final email = emailCandidate.trim();
+                      if (email.isEmpty || !email.contains('@')) {
+                        _showAuthError('Enter your email address first.');
+                        return;
+                      }
+                      final sent = await auth.resendConfirmationEmail(email);
+                      if (sent && mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                                'Confirmation email resent to $email. Please check your inbox.'),
+                            backgroundColor: AppTheme.primaryGreen,
+                          ),
+                        );
+                      } else if (mounted && auth.lastError != null) {
+                        _showAuthError(auth.lastError);
+                      }
+                    },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   void _showForgotPasswordDialog(BuildContext context) {
     final emailController = TextEditingController(text: _loginIdentifierController.text.trim());
     showDialog(
@@ -446,37 +522,10 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 16),
 
         Consumer<AuthProvider>(
-          builder: (context, auth, _) {
-            if (auth.lastError == null || auth.lastError!.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            return Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.shade300),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline_rounded,
-                      color: Colors.red.shade700, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      auth.lastError!,
-                      style: TextStyle(
-                        color: Colors.red.shade900,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+          builder: (context, auth, _) => _buildAuthErrorBox(
+            auth,
+            emailCandidate: _loginIdentifierController.text,
+          ),
         ),
 
         SizedBox(
@@ -667,37 +716,10 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         const SizedBox(height: 16),
         Consumer<AuthProvider>(
-          builder: (context, auth, _) {
-            if (auth.lastError == null || auth.lastError!.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            return Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.shade300),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.error_outline_rounded,
-                      color: Colors.red.shade700, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      auth.lastError!,
-                      style: TextStyle(
-                        color: Colors.red.shade900,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
+          builder: (context, auth, _) => _buildAuthErrorBox(
+            auth,
+            emailCandidate: _signupEmailController.text,
+          ),
         ),
         SizedBox(
           width: double.infinity,

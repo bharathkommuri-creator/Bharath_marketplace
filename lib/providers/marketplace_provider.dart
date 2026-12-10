@@ -118,6 +118,13 @@ class MarketplaceProvider extends ChangeNotifier {
     }
   }
 
+  static const String _guestListingSelectColumns = '''
+    id, title, category, location, event_date, original_price,
+    deposit_paid, resale_price, provider_name, is_verified,
+    image_url, image_urls, cancellation_reason, status, created_at, seller_id,
+    provider_phone, description, map_url
+  ''';
+
   static const String _listingSelectColumns = '''
     id, title, category, location, event_date, original_price,
     deposit_paid, resale_price, provider_name, is_verified,
@@ -134,6 +141,53 @@ class MarketplaceProvider extends ChangeNotifier {
     profiles!resale_listings_seller_id_fkey(full_name)
   ''';
 
+  bool _isGuestSession() {
+    try {
+      return Supabase.instance.client.auth.currentUser == null;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Queries guest-safe `public_resale_listings` when logged out (falling back
+  /// to `resale_listings` if the view has not been created yet), and queries
+  /// `resale_listings` with seller profile join when authenticated.
+  Future<List<dynamic>> _fetchListingRows({
+    required int start,
+    required int end,
+  }) async {
+    final isGuest = _isGuestSession();
+    if (isGuest) {
+      try {
+        return await Supabase.instance.client
+            .from('public_resale_listings')
+            .select(_guestListingSelectColumns)
+            .eq('status', 'listed')
+            .order('created_at', ascending: false)
+            .range(start, end);
+      } catch (viewErr) {
+        debugPrint('[MarketplaceProvider] Guest view fallback: $viewErr');
+      }
+    }
+
+    try {
+      return await Supabase.instance.client
+          .from('resale_listings')
+          .select(_listingSelectColumns)
+          .eq('status', 'listed')
+          .order('created_at', ascending: false)
+          .range(start, end);
+    } catch (colErr) {
+      debugPrint('[MarketplaceProvider] Primary select fallback: $colErr');
+      return await Supabase.instance.client
+          .from('resale_listings')
+          .select(_listingSelectFallbackColumns)
+          .eq('status', 'listed')
+          .order('created_at', ascending: false)
+          .range(start, end);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // LOAD: Initial feed — first page from Supabase, JOINed with profiles
   // ---------------------------------------------------------------------------
@@ -148,23 +202,7 @@ class MarketplaceProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      List<dynamic> rows;
-      try {
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectColumns)
-            .eq('status', 'listed')
-            .order('created_at', ascending: false)
-            .range(0, _pageSize - 1);
-      } catch (colErr) {
-        debugPrint('[MarketplaceProvider] Primary select fallback: $colErr');
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectFallbackColumns)
-            .eq('status', 'listed')
-            .order('created_at', ascending: false)
-            .range(0, _pageSize - 1);
-      }
+      final rows = await _fetchListingRows(start: 0, end: _pageSize - 1);
 
       _listings = _parseRows(rows);
       _hasMore = rows.length == _pageSize;
@@ -194,22 +232,7 @@ class MarketplaceProvider extends ChangeNotifier {
       final start = _currentPage * _pageSize;
       final end = start + _pageSize - 1;
 
-      List<dynamic> rows;
-      try {
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectColumns)
-            .eq('status', 'listed')
-            .order('created_at', ascending: false)
-            .range(start, end);
-      } catch (_) {
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectFallbackColumns)
-            .eq('status', 'listed')
-            .order('created_at', ascending: false)
-            .range(start, end);
-      }
+      final rows = await _fetchListingRows(start: start, end: end);
 
       _listings.addAll(_parseRows(rows));
       _hasMore = rows.length == _pageSize;
@@ -749,29 +772,47 @@ class MarketplaceProvider extends ChangeNotifier {
   }
 
   /// Finds a listing in local memory or fetches it directly from Supabase by ID.
+  /// If the cached copy was loaded during a guest session (`sellerId` masked)
+  /// and the user is now signed in, re-fetches the unmasked row automatically.
   Future<ResaleListing?> getOrFetchListing(String id) async {
+    final isGuest = _isGuestSession();
     final local = _listings.where((l) => l.id == id).firstOrNull;
-    if (local != null) return local;
+    if (local != null && (isGuest || local.sellerId.isNotEmpty)) {
+      return local;
+    }
 
     try {
-      List<dynamic> rows;
-      try {
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectColumns)
-            .eq('id', id);
-      } catch (_) {
-        rows = await Supabase.instance.client
-            .from('resale_listings')
-            .select(_listingSelectFallbackColumns)
-            .eq('id', id);
+      List<dynamic>? rows;
+      if (isGuest) {
+        try {
+          rows = await Supabase.instance.client
+              .from('public_resale_listings')
+              .select(_guestListingSelectColumns)
+              .eq('id', id);
+        } catch (_) {}
+      }
+      if (rows == null) {
+        try {
+          rows = await Supabase.instance.client
+              .from('resale_listings')
+              .select(_listingSelectColumns)
+              .eq('id', id);
+        } catch (_) {
+          rows = await Supabase.instance.client
+              .from('resale_listings')
+              .select(_listingSelectFallbackColumns)
+              .eq('id', id);
+        }
       }
 
       final parsed = _parseRows(rows);
       if (parsed.isNotEmpty) {
         final fetched = parsed.first;
-        // Cache in local list if not already present
-        if (!_listings.any((l) => l.id == fetched.id)) {
+        final existingIdx = _listings.indexWhere((l) => l.id == fetched.id);
+        if (existingIdx >= 0) {
+          _listings[existingIdx] = fetched;
+          notifyListeners();
+        } else {
           _listings.add(fetched);
         }
         return fetched;
@@ -779,7 +820,7 @@ class MarketplaceProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('[MarketplaceProvider] getOrFetchListing error: $e');
     }
-    return null;
+    return local;
   }
 
   // ---------------------------------------------------------------------------

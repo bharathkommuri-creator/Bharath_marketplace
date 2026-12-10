@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../models/profile.dart';
@@ -8,17 +9,47 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoggedIn = false;
   bool _isLoading = false;
   bool _isUploadingAvatar = false;
+  bool _isPasswordRecovery = false;
   String? _lastError;
+  StreamSubscription<AuthState>? _authSub;
 
   Profile? get currentProfile => _currentProfile;
   UserRole get currentRole => _currentProfile?.role ?? UserRole.buyer;
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
   bool get isUploadingAvatar => _isUploadingAvatar;
+  bool get isPasswordRecovery => _isPasswordRecovery;
   String? get lastError => _lastError;
 
   AuthProvider() {
     _initSupabaseSession();
+    _listenToAuthEvents();
+  }
+
+  void _listenToAuthEvents() {
+    try {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (data.event == AuthChangeEvent.passwordRecovery) {
+          _isPasswordRecovery = true;
+          notifyListeners();
+        }
+      });
+    } catch (e) {
+      debugPrint('[AuthProvider] Auth state listener notice: $e');
+    }
+  }
+
+  /// Dismisses the password recovery screen after completion or cancellation.
+  void clearPasswordRecovery() {
+    if (!_isPasswordRecovery) return;
+    _isPasswordRecovery = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   /// Restores active Supabase Auth session on app launch
@@ -60,6 +91,7 @@ class AuthProvider extends ChangeNotifier {
       final response = await Supabase.instance.client.auth.signUp(
         email: email.trim(),
         password: password,
+        emailRedirectTo: kIsWeb ? Uri.base.origin : null,
         data: {
           'full_name': fullName.trim(),
           // Account roles are assigned server-side. Never trust role metadata
@@ -193,6 +225,106 @@ class AuthProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Resends the signup confirmation email for unconfirmed accounts.
+  Future<bool> resendConfirmationEmail(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      if (cleanEmail.isEmpty) {
+        throw const AuthException('Please enter your email address.');
+      }
+      await Supabase.instance.client.auth.resend(
+        type: OtpType.signup,
+        email: cleanEmail,
+        emailRedirectTo: kIsWeb ? Uri.base.origin : null,
+      );
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _setFailure(e.message);
+    } catch (e) {
+      _setFailure('Unable to resend confirmation email. Please try again.');
+    }
+    return false;
+  }
+
+  /// Completes a password recovery flow by saving the user's new password.
+  Future<bool> updatePassword(String newPassword) async {
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      if (newPassword.length < 6) {
+        throw const AuthException('Password must be at least 6 characters long.');
+      }
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(password: newPassword),
+      );
+      _isPasswordRecovery = false;
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on AuthException catch (e) {
+      _setFailure(e.message);
+    } catch (e) {
+      debugPrint('[AuthProvider] updatePassword error: $e');
+      _setFailure('Unable to update your password. Please request a new reset link.');
+    }
+    return false;
+  }
+
+  /// Permanently deletes the signed-in user's account, listings, chats,
+  /// profile, and stored images (Apple App Store 5.1.1(v) & Google Play).
+  Future<bool> deleteAccount({
+    List<String> listingImageUrls = const [],
+  }) async {
+    final userId = _currentProfile?.id ??
+        Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      _setFailure('You must be signed in to delete your account.');
+      return false;
+    }
+
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      // 1. Clean up storage files owned by the user first (best-effort)
+      if (listingImageUrls.isNotEmpty) {
+        await StorageService.deleteListingImages(listingImageUrls);
+      }
+      await StorageService.deleteUserAvatar(
+        userId,
+        avatarUrl: _currentProfile?.avatarUrl,
+      );
+
+      // 2. Call the SECURITY DEFINER RPC that deletes DB rows + auth.users
+      await Supabase.instance.client.rpc('delete_own_account');
+
+      // 3. Clear local session state
+      _isPasswordRecovery = false;
+      await logout();
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on PostgrestException catch (e) {
+      debugPrint('[AuthProvider] deleteAccount PostgrestException: $e');
+      _setFailure(
+        'Account deletion failed: ${e.message}. Please contact support@resalehub.in if this persists.',
+      );
+    } catch (e) {
+      debugPrint('[AuthProvider] deleteAccount error: $e');
+      _setFailure('Unable to delete your account right now. Please try again.');
+    }
+    return false;
+  }
+
   /// Clears any stale error so a re-opened login screen starts clean.
   void clearError() {
     if (_lastError == null) return;
@@ -209,28 +341,39 @@ class AuthProvider extends ChangeNotifier {
     }
     _currentProfile = null;
     _isLoggedIn = false;
+    _isPasswordRecovery = false;
     _lastError = null;
     notifyListeners();
   }
 
+  /// Formats raw Supabase/network auth errors into clear user-facing copy.
+  static String formatAuthError(String message) {
+    final lower = message.toLowerCase();
+    if (message.contains('Failed to fetch') ||
+        message.contains('ClientException') ||
+        message.contains('SocketException')) {
+      return 'Unable to reach the authentication server. Please check your internet connection or disable ad-blockers for localhost.';
+    } else if (lower.contains('invalid login credentials') ||
+        lower.contains('invalid_credentials')) {
+      return 'Invalid email or password. If you don\'t have an account yet, please tap the "Sign Up" tab above.';
+    } else if (lower.contains('user already registered') ||
+        lower.contains('already exists')) {
+      return 'An account with this email already exists. Please switch to "Log In" above.';
+    } else if (lower.contains('email not confirmed')) {
+      return 'Please check your email inbox and confirm your account before logging in.';
+    } else if (lower.contains('over_email_send_rate_limit') ||
+        lower.contains('email rate limit exceeded') ||
+        lower.contains('rate limit')) {
+      return 'Too many emails were sent recently. Please wait a few minutes before requesting another email.';
+    } else if (lower.contains('password should be at least 6')) {
+      return 'Password must be at least 6 characters long.';
+    }
+    return message;
+  }
 
   void _setFailure(String message) {
     _isLoading = false;
-    String friendlyMessage = message;
-    
-    if (message.contains('Failed to fetch') || message.contains('ClientException') || message.contains('SocketException')) {
-      friendlyMessage = 'Unable to reach the authentication server. Please check your internet connection or disable ad-blockers for localhost.';
-    } else if (message.toLowerCase().contains('invalid login credentials') || message.toLowerCase().contains('invalid_credentials')) {
-      friendlyMessage = 'Invalid email or password. If you don\'t have an account yet, please tap the "Sign Up" tab above.';
-    } else if (message.toLowerCase().contains('user already registered') || message.toLowerCase().contains('already exists')) {
-      friendlyMessage = 'An account with this email already exists. Please switch to "Log In" above.';
-    } else if (message.toLowerCase().contains('email not confirmed')) {
-      friendlyMessage = 'Please check your email inbox and confirm your account before logging in.';
-    } else if (message.toLowerCase().contains('password should be at least 6')) {
-      friendlyMessage = 'Password must be at least 6 characters long.';
-    }
-
-    _lastError = friendlyMessage;
+    _lastError = formatAuthError(message);
     notifyListeners();
   }
 

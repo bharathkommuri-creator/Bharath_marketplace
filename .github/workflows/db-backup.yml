@@ -1,0 +1,46 @@
+name: Nightly Supabase DB Backup
+
+on:
+  schedule:
+    # Runs daily at 02:00 UTC (07:30 IST)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL 17 client (matches Supabase Postgres 15-17)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump Supabase database (public + auth schemas)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "SUPABASE_DB_URL secret is not configured. Add it in GitHub Repo -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          TIMESTAMP=$(date -u +"%Y%m%d-%H%M%S")
+          OUT_FILE="resalehub-db-${TIMESTAMP}.sql.gz"
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --schema=public \
+            --schema=auth \
+            --no-owner \
+            --no-acl | gzip > "$OUT_FILE"
+          test -s "$OUT_FILE"
+          ls -lh "$OUT_FILE"
+
+      - name: Upload encrypted-at-rest GitHub backup artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: resalehub-db-backup-${{ github.run_id }}
+          path: resalehub-db-*.sql.gz
+          if-no-files-found: error
+          retention-days: 30

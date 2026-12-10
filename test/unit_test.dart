@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
+import 'package:resale_marketplace/providers/auth_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/image_processing_service.dart';
@@ -304,6 +305,34 @@ void main() {
       });
       expect(multi.galleryImages.length, equals(3));
       expect(multi.imageUrl, equals('https://example.com/1.jpg'));
+    });
+  });
+
+  group('TC-AUTH: AuthProvider Error Formatting & Recovery State', () {
+    test('TC-AUTH-001: Maps rate-limit and email confirmation errors cleanly', () {
+      expect(
+        AuthProvider.formatAuthError('over_email_send_rate_limit'),
+        contains('wait a few minutes'),
+      );
+      expect(
+        AuthProvider.formatAuthError('email rate limit exceeded'),
+        contains('wait a few minutes'),
+      );
+      expect(
+        AuthProvider.formatAuthError('Email not confirmed'),
+        contains('confirm your account'),
+      );
+      expect(
+        AuthProvider.formatAuthError('Invalid login credentials'),
+        contains('Invalid email or password'),
+      );
+    });
+
+    test('TC-AUTH-002: AuthProvider starts outside password recovery mode', () {
+      final auth = AuthProvider();
+      expect(auth.isLoggedIn, isFalse);
+      expect(auth.isPasswordRecovery, isFalse);
+      auth.dispose();
     });
   });
 }

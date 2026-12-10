@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../providers/marketplace_provider.dart';
 import '../../../theme/app_theme.dart';
 
@@ -8,6 +10,20 @@ class MarketplaceFooter extends StatelessWidget {
   final Function(String)? onCitySelected;
 
   const MarketplaceFooter({super.key, this.onCitySelected});
+
+  Future<void> _openLegalPage(BuildContext context, String path) async {
+    final base = kIsWeb ? Uri.base.origin : 'https://resalehub.in';
+    final uri = Uri.parse('$base$path');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Open $uri in your browser.')),
+        );
+      }
+    }
+  }
 
   void _showInfoModal(BuildContext context, String title, String content) {
     showDialog(
@@ -139,11 +155,11 @@ class MarketplaceFooter extends StatelessWidget {
                   runSpacing: 8,
                   alignment: WrapAlignment.center,
                   children: [
-                    _buildTrustBadge('🔒', '256-bit Secure Platform'),
-                    _buildTrustBadge('✅', 'Verified Direct Connection'),
-                    _buildTrustBadge('🏆', '10,000+ Verified Listings'),
-                    _buildTrustBadge('⭐', '4.8/5 User Rating'),
-                    _buildTrustBadge('💬', 'Direct Chat & Phone Connect'),
+                    _buildTrustBadge('🔒', 'HTTPS Encrypted Platform'),
+                    _buildTrustBadge('✅', 'Direct Host Verification'),
+                    _buildTrustBadge('💸', 'Zero Brokerage Fees'),
+                    _buildTrustBadge('💬', 'Private Buyer-Seller Chat'),
+                    _buildTrustBadge('🇮🇳', 'Built for India'),
                   ],
                 ),
               ),
@@ -161,16 +177,16 @@ class MarketplaceFooter extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text(
-                      '© 2026 ResaleHub Technologies Pvt. Ltd. · All rights reserved · Made with ❤️ in India 🇮🇳',
+                      '© 2026 ResaleHub · All rights reserved · Made in India 🇮🇳',
                       style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                     ),
                     Wrap(
                       spacing: 14,
                       children: [
-                        _buildLegalLink('Privacy Policy', () => _showInfoModal(context, 'Privacy Policy', 'ResaleHub adheres to the Digital Personal Data Protection (DPDP) Act. We never sell personal data.')),
-                        _buildLegalLink('Terms of Use', () => _showInfoModal(context, 'Terms of Use', 'By using ResaleHub, you agree to direct buyer-seller transfer terms and host re-issuance guidelines.')),
-                        _buildLegalLink('Cookie Policy', () => _showInfoModal(context, 'Cookie Policy', 'We use essential session cookies to keep you logged in and preserve search filters.')),
-                        _buildLegalLink('Grievance Officer', () => _showInfoModal(context, 'Grievance Officer', 'Grievance Officer: Mr. Rajesh Kumar\nEmail: grievance@resalehub.in\nAddress: Hitec City, Hyderabad, 500081')),
+                        _buildLegalLink('Privacy Policy', () => _openLegalPage(context, '/privacy.html')),
+                        _buildLegalLink('Terms of Use', () => _openLegalPage(context, '/terms.html')),
+                        _buildLegalLink('Delete Account Info', () => _openLegalPage(context, '/privacy.html#delete-account')),
+                        _buildLegalLink('Support', () => _showInfoModal(context, 'Support & Contact', 'Email: support@resalehub.in\nWebsite: https://resalehub.in')),
                       ],
                     ),
                   ],
@@ -214,13 +230,13 @@ class MarketplaceFooter extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            _buildSocialBtn('f', () => _showInfoModal(context, 'Facebook Community', 'Join our Facebook community with over 45,000 members.')),
+            _buildSocialBtn('f', () => _showInfoModal(context, 'ResaleHub Community', 'Follow ResaleHub updates at https://resalehub.in.')),
             const SizedBox(width: 6),
-            _buildSocialBtn('in', () => _showInfoModal(context, 'LinkedIn Network', 'Connect with verified hospitality partners on LinkedIn.')),
+            _buildSocialBtn('in', () => _showInfoModal(context, 'ResaleHub Partners', 'Hospitality & venue partners can reach us at support@resalehub.in.')),
             const SizedBox(width: 6),
-            _buildSocialBtn('𝕏', () => _showInfoModal(context, 'Twitter / X Deals', 'Follow @ResaleHubIndia on X for flash resale discounts!')),
+            _buildSocialBtn('𝕏', () => _showInfoModal(context, 'ResaleHub Deals', 'Discover verified booking resales across India at https://resalehub.in.')),
             const SizedBox(width: 6),
-            _buildSocialBtn('▶', () => _showInfoModal(context, 'YouTube Channel', 'Watch video guides on how to transfer hotel and venue bookings safely.')),
+            _buildSocialBtn('▶', () => _showInfoModal(context, 'How Transfers Work', 'Browse deals, verify directly with the host, and coordinate handover with the seller.')),
           ],
         ),
       ],
@@ -292,19 +308,15 @@ class MarketplaceFooter extends StatelessWidget {
         )),
         _buildFooterLink('📞 Contact Support', () => _showInfoModal(
           context,
-          '📞 Contact Support & Help Desk',
-          '• Helpline: 1800-123-RESALE (737253)\n• Email: support@resalehub.in\n• WhatsApp: +91 98765 43210\n• Office: Hitec City, Hyderabad 500081',
+          '📞 Contact Support',
+          '• Email: support@resalehub.in\n• Website: https://resalehub.in\n• Account Deletion: https://resalehub.in/privacy.html#delete-account',
         )),
         _buildFooterLink('📝 Report Problem', () => _showInfoModal(
           context,
-          '📝 Report a Listing or Dispute',
-          'Email moderation@resalehub.in with the listing title and screenshot proof. Responds within 2 hours.',
+          '📝 Report a Listing or Issue',
+          'Email support@resalehub.in with the listing link and details so our team can review it promptly.',
         )),
-        _buildFooterLink('💬 Community Forum', () => _showInfoModal(
-          context,
-          '💬 ResaleHub Community',
-          'Join over 50,000+ members discussing hotel deals and venue transfers.',
-        )),
+        _buildFooterLink('📄 Privacy & Terms', () => _openLegalPage(context, '/privacy.html')),
       ],
     );
   }

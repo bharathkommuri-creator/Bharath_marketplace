@@ -125,4 +125,34 @@ class StorageService {
       debugPrint('[StorageService] deleteListingImages notice: $e');
     }
   }
+
+  /// Deletes a user's avatar image(s) from the `avatar-images` bucket.
+  /// Silently ignores errors (e.g. if the user never uploaded an avatar).
+  static Future<void> deleteUserAvatar(
+    String userId, {
+    String? avatarUrl,
+  }) async {
+    try {
+      final paths = <String>{
+        '$userId/avatar.jpg',
+        '$userId/avatar.jpeg',
+        '$userId/avatar.png',
+        '$userId/avatar.webp',
+      };
+      if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+        final uri = Uri.tryParse(avatarUrl.trim());
+        if (uri != null) {
+          final segments = uri.pathSegments;
+          final idx = segments.indexOf(_avatarBucket);
+          if (idx != -1 && idx + 1 < segments.length) {
+            paths.add(segments.sublist(idx + 1).join('/'));
+          }
+        }
+      }
+      await _storage.from(_avatarBucket).remove(paths.toList());
+      debugPrint('[StorageService] Cleaned up avatar for user $userId.');
+    } catch (e) {
+      debugPrint('[StorageService] deleteUserAvatar notice: $e');
+    }
+  }
 }

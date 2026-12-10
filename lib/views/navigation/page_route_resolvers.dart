@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../models/resale_listing.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import '../chats/chat_detail_screen.dart';
@@ -22,11 +23,25 @@ class _AdPageResolverState extends State<AdPageResolver> {
   ResaleListing? _listing;
   bool _isLoading = true;
   bool _notFound = false;
+  bool _wasLoggedIn = false;
 
   @override
   void initState() {
     super.initState();
+    _wasLoggedIn = context.read<AuthProvider>().isLoggedIn;
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isLoggedIn = Provider.of<AuthProvider>(context).isLoggedIn;
+    if (isLoggedIn && !_wasLoggedIn) {
+      _wasLoggedIn = true;
+      _load();
+    } else if (!isLoggedIn && _wasLoggedIn) {
+      _wasLoggedIn = false;
+    }
   }
 
   Future<void> _load() async {
@@ -123,11 +138,25 @@ class _ChatPageResolverState extends State<ChatPageResolver> {
   ResaleListing? _listing;
   bool _isLoading = true;
   bool _notFound = false;
+  bool _wasLoggedIn = false;
 
   @override
   void initState() {
     super.initState();
+    _wasLoggedIn = context.read<AuthProvider>().isLoggedIn;
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isLoggedIn = Provider.of<AuthProvider>(context).isLoggedIn;
+    if (isLoggedIn && !_wasLoggedIn) {
+      _wasLoggedIn = true;
+      _load();
+    } else if (!isLoggedIn && _wasLoggedIn) {
+      _wasLoggedIn = false;
+    }
   }
 
   Future<void> _load() async {

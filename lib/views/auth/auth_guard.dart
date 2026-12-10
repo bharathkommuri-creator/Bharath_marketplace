@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import 'auth_screen.dart';
 
@@ -16,11 +17,15 @@ Future<bool> requireLogin(BuildContext context) async {
   final auth = context.read<AuthProvider>();
   if (auth.isLoggedIn) return true;
 
+  final marketplace = context.read<MarketplaceProvider>();
   final navigator = Navigator.of(context);
   auth.clearError();
   await navigator.push<void>(
     MaterialPageRoute(builder: (_) => const AuthScreen(popOnLogin: true)),
   );
+  if (auth.isLoggedIn) {
+    await marketplace.loadListings();
+  }
   return auth.isLoggedIn;
 }
 
