@@ -260,5 +260,40 @@ void main() {
 
     expect(find.text('1/3'), findsOneWidget);
   });
+
+  testWidgets('TC-AUTH-003: AuthScreen shows Password label, Show toggle, clean hints, and no Magic Link button',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => TransferProvider()),
+        ],
+        child: const MaterialApp(home: AuthScreen()),
+      ),
+    );
+    await tester.pump();
+
+    // Login view checks
+    expect(find.text('Password / OTP:'), findsNothing);
+    expect(find.text('Email Me a Magic Login Link'), findsNothing);
+    expect(find.text('Password'), findsWidgets);
+    expect(find.text('Show'), findsOneWidget);
+
+    // Tap Show -> toggles to Hide and unmasks password TextField
+    await tester.tap(find.text('Show'));
+    await tester.pump();
+    expect(find.text('Hide'), findsOneWidget);
+
+    // Switch to Sign Up tab -> verify Name and Enter number hints
+    await tester.tap(find.text('Sign Up').first);
+    await tester.pumpAndSettle();
+    expect(find.text('e.g. Ramesh Kumar'), findsNothing);
+    expect(find.text('+91 98765 43210'), findsNothing);
+    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('Enter number'), findsOneWidget);
+    expect(find.text('Show'), findsOneWidget);
+  });
 }
 

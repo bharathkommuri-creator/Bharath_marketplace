@@ -1,0 +1,7 @@
+﻿Bug ID,Linked Test ID,Short Bug Title,Module,Severity (P0/P1/P2/P3),Device & Browser / App Version,Exact Steps to Reproduce,Expected Result,Actual Result,Screenshot / Video Link,Status (Open/Fixed/Retest/Closed),Developer Notes
+EXAMPLE-001,RH-LST-001,"""Required"" error shown on Resale Price although a valid price is typed","Create, Edit & Delete Listing + Form Validations",P1,"Windows 11, Chrome 126, https://resalehub.in (example only - replace with your device)","1. Log in as Account A.
+2. Click '+ Post Free Ad'.
+3. Type 'QA TEST Deluxe Room 2 Nights' in Listing Title.
+4. Fill all other fields with the Test Data of RH-LST-001.
+5. Type 1000 in 'Original Total Price ($)' and 650 in 'Your Resale Price ($)'.
+6. Click 'Publish Resale Ad'.",Ad is published and the message '✓ Listing posted successfully!' appears.,Red text 'Required' appears under 'Your Resale Price ($)' and nothing is published. Happens every time (3 out of 3 tries).,RH-LST-001_Web_FAIL.png,Open,(Example row - delete this row before sending the real log.)

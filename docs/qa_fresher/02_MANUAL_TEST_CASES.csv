@@ -1,0 +1,1017 @@
+﻿Test ID,Module,Priority,Smoke Test (YES/NO),Test Type,Test Scenario,Preconditions (Do This First),Test Data (Exact Values to Enter),Step-by-Step Instructions,Expected Result (What Should Happen),Actual Result (Tester Fills This),Web Status,Android Status,iOS Status,Screenshot / Video File,Bug ID
+RH-GST-001,Guest Browsing & Hidden Contact Info,P0,YES,Functional,Guest can open the home page and see ads without logging in,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),URL: https://resalehub.in,"1. Open https://resalehub.in in the Incognito window.
+2. Wait until the page finishes loading.
+3. Look at the green banner at the top.
+4. Scroll down to the ad cards.
+5. Verify a Log In page did NOT appear first.","Home page opens directly. Banner says 'Explore Booking Resales with Big Discounts'. Search bar, category chips (All, Hotels, Venues, Photography, Catering, Gyms, Events, Others) and ad cards are visible. Top-right shows a green 'Log In' button.",,,,,,
+RH-GST-002,Guest Browsing & Hidden Contact Info,P0,YES,Functional,"Guest ad card shows photo, price and location but hides host name",Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) At least one ad exists.,None,"1. Open the home page.
+2. Look at the first ad card.
+3. Verify the card shows a photo, a price (e.g. $650), a crossed-out original price, a '-xx%' badge and a location.
+4. Look at the line under the title where the host name normally appears.
+5. Verify it says 'Log in to see host details'.","Card shows photo, price, discount badge and location. The host / provider name is NOT shown; the text 'Log in to see host details' is shown instead.",,,,,,
+RH-GST-003,Guest Browsing & Hidden Contact Info,P0,YES,Security (UI),"Guest ad page hides seller, host, phone and map link",Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) At least one ad exists.,None,"1. Click any ad card to open its page.
+2. Verify you can see the title, price, 'Event Date', description and 'Reason for Reselling'.
+3. Find the row 'Host / Provider'.
+4. Verify it says 'Log in to view'.
+5. Scroll down. Verify there is NO 'Chat with Seller' button.
+6. Verify there is NO 'Contact Service Provider / Host' button.
+7. Verify there is NO phone number and NO 'Google Maps' button anywhere on the page.
+8. Verify a box titled 'Log in to contact the seller & host' is shown with a 'Log In / Sign Up' button.","Seller name, host name, host phone number, Google Maps link and chat are all hidden. Only the login box 'Log in to contact the seller & host' is shown.",,,,,,
+RH-GST-004,Guest Browsing & Hidden Contact Info,P1,YES,Functional,Log In button on ad page takes guest to login and returns to the same ad,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account B exists.,Email: Account B email | Password: Test@1234,"1. Open any ad page as a guest.
+2. Click 'Log In / Sign Up' in the login box.
+3. Verify the login page opens with title 'ResaleHub Login Portal'.
+4. Type Account B email and password.
+5. Click 'Log In to Account →'.
+6. Verify you are returned to the SAME ad page.
+7. Verify 'Chat with Seller' and 'Contact Service Provider / Host' buttons now appear.","Login page closes by itself after login. The same ad page is shown, now with seller name, 'Chat with Seller' and 'Contact Service Provider / Host'. 'Host / Provider' now shows the real host name.",,,,,,
+RH-GST-005,Guest Browsing & Hidden Contact Info,P1,YES,Functional,Guest tapping Post Ad is sent to login,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Web: click the orange '+ Post Free Ad' button at the top. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the login page ('ResaleHub Login Portal') opens.
+3. Verify the 'Publish Resale Ad' form is NOT shown.",Login page opens. The Post Ad form is not shown to a guest.,,,,,,
+RH-GST-006,Guest Browsing & Hidden Contact Info,P1,NO,Functional,Guest sees login prompts on Chats and My Ads tabs,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Web: click 'My Chats' in the top menu. Mobile: tap 'Chats' in the bottom bar.
+2. Verify the heading 'Log in to see your chats' and a 'Log In / Sign Up' button.
+3. Click/tap 'My Ads'.
+4. Verify the heading 'Log in to manage your ads' and a 'Log In / Sign Up' button.","Both tabs show a friendly login prompt, no private data.",,,,,,
+RH-GST-007,Guest Browsing & Hidden Contact Info,P1,NO,UI,Guest sees no Account tab (Log In shown instead),Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Web: look at the top menu.
+2. Verify menu items are 'Explore Deals', 'My Chats', 'My Ads' and there is NO 'Account'.
+3. Mobile/Android: look at the bottom bar.
+4. Verify the last item is 'Log In' (not 'Account').",No 'Account' tab for guests. A green 'Log In' is shown instead.,,,,,,
+RH-GST-008,Guest Browsing & Hidden Contact Info,P2,NO,Functional,Guest can copy a share link and it opens the ad,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) At least one ad exists.,None,"1. Click the small round share icon on the bottom-right of an ad card.
+2. Verify a window titled 'Share Resale Ad' opens.
+3. Click 'Copy' next to the page link.
+4. Verify the message '✓ Ad link copied to clipboard!' appears.
+5. Open ANOTHER new Incognito window and paste the link into the address bar.
+6. Press Enter.","The copied link opens the same ad page for a guest, with host/seller details still hidden.",,,,,,
+RH-GST-009,Guest Browsing & Hidden Contact Info,P1,NO,Security (UI),Guest cannot open a Chat link directly,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Copy any ad's ID from its share link (the part after 'id=').,Link to type: https://resalehub.in/chat?id=<paste-ad-id>,"1. In the address bar type the Link to type (replace <paste-ad-id> with the real ID).
+2. Press Enter.
+3. Verify the login page opens instead of a chat.",A guest is shown the login page ('ResaleHub Login Portal'). No chat messages are visible.,,,,,,
+RH-GST-010,Guest Browsing & Hidden Contact Info,P1,NO,Security (UI),Guest cannot open the Post Ad page by link,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Link to type: https://resalehub.in/create-ad,"1. Type the link in the address bar and press Enter.
+2. Verify the login page opens.
+3. Verify the ad form is NOT visible.",Login page is shown; the Post Ad form is not.,,,,,,
+RH-GST-011,Guest Browsing & Hidden Contact Info,P2,NO,Functional,Guest can search and use category chips,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Search text: Hotel,"1. Click the search bar ('Search hotels, venues, events, catering or keywords...').
+2. Type Hotel.
+3. Verify the list narrows to matching ads.
+4. Clear the search box.
+5. Click the chip 'Photography'.
+6. Verify only Photography ads (or the empty message) show.",Search and categories work for guests exactly as for logged-in users.,,,,,,
+RH-GST-012,Guest Browsing & Hidden Contact Info,P2,NO,Functional,Guest sees footer legal links,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Scroll to the very bottom of the home page.
+2. Verify links 'Privacy Policy', 'Terms of Use', 'Delete Account Info', 'Support' are visible.",All four links are visible in the footer.,,,,,,
+RH-AUTH-001,"Sign-Up, Login, Password Reset & Logout",P0,YES,UI,Login page opens with correct labels,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Click the green 'Log In' button (top right / bottom bar).
+2. Verify the title 'ResaleHub Login Portal'.
+3. Verify two tabs: 'Log In' and 'Sign Up'.
+4. On the Log In tab verify labels 'Mobile Number or Email Address:' and 'Password'.
+5. Verify the button 'Log In to Account →', the 'Show' button inside the Password box, and the link 'Forgot Password?'.
+6. Verify there is NO 'Email Me a Magic Login Link' button.
+7. Verify the small text 'By continuing, you agree to ResaleHub's Terms of Use and Privacy Policy.'","All labels, tabs and buttons are visible and spelled as listed, with faded placeholder hints.",,,,,,
+RH-AUTH-002,"Sign-Up, Login, Password Reset & Logout",P0,YES,Functional,Sign up with valid details,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Use an email that has never been registered.,Full Name: QA Seller A | Mobile Number: +91 98765 43210 | Email Address: yourname+qa-a@gmail.com | Create Password: Test@1234,"1. Click 'Log In' then click the 'Sign Up' tab.
+2. Type the Full Name.
+3. Type the Mobile Number.
+4. Type the Email Address.
+5. Type the Create Password.
+6. Click 'Create Free Account →'.
+7. Verify the result.","If email confirmation is OFF: you are logged in, the login page closes and your name 'QA Seller A' shows top right (web) or the Account tab appears (mobile). If email confirmation is ON: message 'Check your email and confirm your account before signing in.' is shown and a confirmation email arrives.",,,,,,
+RH-AUTH-003,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Sign up with empty Full Name,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Full Name: (leave empty) | Email Address: qa.empty@gmail.com | Create Password: Test@1234,"1. Open 'Log In' → 'Sign Up' tab.
+2. Leave Full Name empty.
+3. Type the email and password from Test Data.
+4. Click 'Create Free Account →'.",Red message 'Please enter your full name.' appears. No account is created.,,,,,,
+RH-AUTH-004,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Sign up with invalid email addresses,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),"Try 1: abc | Try 2: abc@gmail | Try 3: abc.com   (Full Name: QA Tester, Password: Test@1234)","1. Open 'Sign Up' tab and type Full Name 'QA Tester'.
+2. Type Try 1 in Email Address and a valid password.
+3. Click 'Create Free Account →' and read the message.
+4. Repeat for Try 2.
+5. Repeat for Try 3.",Each try shows 'Please enter a valid email address.' No account is created.,,,,,,
+RH-AUTH-005,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Sign up with a password shorter than 6 characters,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Full Name: QA Tester | Email: qa.short@gmail.com | Password: 12345,"1. Open 'Sign Up' tab.
+2. Fill the Test Data.
+3. Click 'Create Free Account →'.",Red message 'Password must be at least 6 characters.' appears. No account is created.,,,,,,
+RH-AUTH-006,"Sign-Up, Login, Password Reset & Logout",P1,NO,Negative,Sign up with an email that is already registered,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account A already exists.,Email: Account A email | Password: Test@1234 | Full Name: Duplicate Test,"1. Open 'Sign Up' tab.
+2. Fill the Test Data using Account A's email.
+3. Click 'Create Free Account →'.","Message 'An account with this email already exists. Please switch to ""Log In"" above.' appears (if the app shows a different message, write the exact text in Actual Result).",,,,,,
+RH-AUTH-007,"Sign-Up, Login, Password Reset & Logout",P0,YES,Functional,Log in with correct email and password,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account A exists.,Email: Account A email | Password: Test@1234,"1. Click 'Log In'.
+2. Type the email in 'Mobile Number or Email Address:'.
+3. Type the password in 'Password'.
+4. Click 'Log In to Account →'.
+5. Verify the result.","Login page closes. Web: your name 'QA Seller A' and a red 'Logout' pill appear top right, and an 'Account' menu item appears. Mobile: the 'Account' tab appears.",,,,,,
+RH-AUTH-008,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Log in with both fields empty,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Email: (empty) | Password: (empty),"1. Open the Log In page.
+2. Leave both boxes empty.
+3. Click 'Log In to Account →'.",Red message 'Please enter both email and password.' appears.,,,,,,
+RH-AUTH-009,"Sign-Up, Login, Password Reset & Logout",P0,YES,Negative,Log in with a wrong password,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account A exists.,Email: Account A email | Password: WrongPass99,"1. Open the Log In page.
+2. Type Account A email.
+3. Type the wrong password.
+4. Click 'Log In to Account →'.","Message 'Invalid email or password. If you don't have an account yet, please tap the ""Sign Up"" tab above.' appears. You are NOT logged in.",,,,,,
+RH-AUTH-010,"Sign-Up, Login, Password Reset & Logout",P1,NO,Negative,Log in with an email that was never registered,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Email: nobody.here.9999@gmail.com | Password: Test@1234,"1. Open the Log In page.
+2. Fill the Test Data.
+3. Click 'Log In to Account →'.",Same message 'Invalid email or password. ...'. You are NOT logged in.,,,,,,
+RH-AUTH-011,"Sign-Up, Login, Password Reset & Logout",P2,NO,Functional,Email is accepted in capital letters,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account A exists.,Email: Account A email typed in CAPITAL LETTERS | Password: Test@1234,"1. Open the Log In page.
+2. Type Account A's email using capitals (e.g. YOURNAME+QA-A@GMAIL.COM).
+3. Type the password.
+4. Click 'Log In to Account →'.",Login succeeds the same way as with small letters.,,,,,,
+RH-AUTH-012,"Sign-Up, Login, Password Reset & Logout",P1,NO,UI,Forgot Password dialog and empty email check,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Email: (empty),"1. Open the Log In page.
+2. Click 'Forgot Password?'.
+3. Verify a window titled 'Reset Password' opens with a 'Send Reset Link' button.
+4. Make sure the email box is empty.
+5. Click 'Send Reset Link'.",Red message 'Please enter your email.' appears. No email is sent.,,,,,,
+RH-AUTH-013,"Sign-Up, Login, Password Reset & Logout",P1,NO,Functional,Send a password reset link,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) Account C (or A) exists and you can open its inbox.,Email: your registered email,"1. Open the Log In page and click 'Forgot Password?'.
+2. Type your registered email.
+3. Click 'Send Reset Link'.
+4. Verify the green message.
+5. Open your email inbox and look for the reset email (also check Spam).",Green message '✓ Password reset link sent to <your email>. Please check your inbox.' appears and an email arrives. If instead you see 'Too many emails were sent recently. Please wait a few minutes before requesting another email.' mark this test BLOCKED and retry after 1 hour.,,,,,,
+RH-AUTH-014,"Sign-Up, Login, Password Reset & Logout",P1,NO,Functional,Reset link opens the Set New Password screen,RH-AUTH-013 sent an email that arrived.,None,"1. Open the reset email.
+2. Click the link in the email (open it in a normal browser window).
+3. Verify a screen titled 'Set New Password' with the heading 'Choose a New Password' opens.
+4. Verify the boxes 'New Password' and 'Confirm Password' and the button 'Save New Password'.",Set New Password screen opens automatically.,,,,,,
+RH-AUTH-015,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Set New Password – passwords do not match,You are on the 'Choose a New Password' screen (RH-AUTH-014).,New Password: Test@5678 | Confirm Password: Test@9999,"1. Type the New Password.
+2. Type the different Confirm Password.
+3. Click 'Save New Password'.",Red message 'Passwords do not match.' appears. Password is not changed.,,,,,,
+RH-AUTH-016,"Sign-Up, Login, Password Reset & Logout",P1,NO,Validation,Set New Password – too short,You are on the 'Choose a New Password' screen.,New Password: 123 | Confirm Password: 123,"1. Type 123 in both boxes.
+2. Click 'Save New Password'.",Red message 'Password must be at least 6 characters long.' appears.,,,,,,
+RH-AUTH-017,"Sign-Up, Login, Password Reset & Logout",P1,NO,Functional,Set New Password – valid and old password stops working,You are on the 'Choose a New Password' screen.,New Password: Test@5678 | Confirm Password: Test@5678,"1. Type Test@5678 in both boxes.
+2. Click 'Save New Password'.
+3. Verify the green message 'Password updated successfully!'.
+4. Log out.
+5. Try to log in with the OLD password Test@1234.
+6. Log in with the NEW password Test@5678.",Old password is rejected with 'Invalid email or password...'. New password logs you in.,,,,,,
+RH-AUTH-018,"Sign-Up, Login, Password Reset & Logout",P3,NO,Functional,Cancel on the Set New Password screen,You are on the 'Choose a New Password' screen.,None,1. Click 'Cancel' at the top right.,You are taken back to the normal home page without changing the password.,,,,,,
+RH-AUTH-019,"Sign-Up, Login, Password Reset & Logout",P1,NO,Functional,Show / Hide button unmasks and masks the password,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Password: Test@1234,"1. Open the Log In page.
+2. Type Test@1234 in the 'Password' box and verify it appears as dots.
+3. Click 'Show' on the right side of the Password box.
+4. Verify the password becomes readable ('Test@1234') and the button changes to 'Hide'.
+5. Click 'Hide' and verify it returns to dots.
+6. Switch to the 'Sign Up' tab, type Test@1234 in 'Create Password:', and verify 'Show' / 'Hide' works the same way.","'Show' unmasks the password so the user can verify it, and 'Hide' masks it back to dots on both Log In and Sign Up.",,,,,,
+RH-AUTH-020,"Sign-Up, Login, Password Reset & Logout",P2,NO,Functional,Resend Confirmation Email button (only when email confirmation is ON),"ASK YOUR LEAD whether 'Confirm email' is switched ON. If OFF, mark this test N/A.",Email: a brand-new unconfirmed email,"1. Sign up with a new email (see RH-AUTH-002).
+2. Without confirming, try to log in with that email.
+3. Verify the red box says to confirm your email and shows the button 'Resend Confirmation Email'.
+4. Click 'Resend Confirmation Email'.
+5. Open the inbox.",Green message 'Confirmation email resent to <email>. Please check your inbox.' and a new email arrives.,,,,,,
+RH-AUTH-021,"Sign-Up, Login, Password Reset & Logout",P0,YES,Functional,Log out on web,Logged in on web as Account A.,None,"1. Click the red 'Logout' pill at the top right.
+2. Verify a green 'Log In' button appears at top right.
+3. Verify the 'Account' menu item disappears.
+4. Click 'My Ads'.",You become a guest. 'My Ads' shows 'Log in to manage your ads'.,,,,,,
+RH-AUTH-022,"Sign-Up, Login, Password Reset & Logout",P0,YES,Functional,Log out on mobile / Android via Sign Out,Logged in on Android (or web mobile view) as Account A.,None,"1. Tap 'Account' in the bottom bar.
+2. Scroll down and tap 'Sign Out'.
+3. Verify you return to the Explore page.
+4. Verify the bottom bar shows 'Log In' instead of 'Account'.",You are logged out and back on the home page as a guest.,,,,,,
+RH-AUTH-023,"Sign-Up, Login, Password Reset & Logout",P1,YES,Functional,Login stays after refresh / app restart,Logged in as Account A.,None,"1. Web: press F5 to refresh the page. Android: close the app completely and open it again.
+2. Wait for the page to load.
+3. Verify your name / Account tab is still shown.",You are still logged in; you did not have to type your password again.,,,,,,
+RH-AUTH-024,"Sign-Up, Login, Password Reset & Logout",P2,NO,Security (UI),Back button after logout does not reveal private pages,Logged in as Account A and you opened 'My Chats'.,None,"1. Log out.
+2. Press the browser Back button (Android: press the phone Back button) 3 times.
+3. Check every page you reach.",No private chats or ads of Account A are shown. Private tabs show the login prompt.,,,,,,
+RH-AUTH-025,"Sign-Up, Login, Password Reset & Logout",P3,NO,UI,Switch between Log In and Sign Up tabs and links,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Open the login page.
+2. Click the 'Sign Up' tab.
+3. Verify fields 'Full Name:', 'Mobile Number:', 'Email Address:', 'Create Password:' and button 'Create Free Account →'.
+4. Click the link 'Log In here' at the bottom.
+5. Verify you are back on the Log In form.
+6. Click the link 'Sign Up here'.
+7. Verify the Sign Up form opens.",Tabs and bottom links switch forms correctly.,,,,,,
+RH-AUTH-026,"Sign-Up, Login, Password Reset & Logout",P2,NO,Security (UI),Password characters are hidden by default,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Password: Test@1234,"1. Open the Log In page.
+2. Type the password in 'Password'.
+3. Look at the box before clicking 'Show'.","The password shows as dots by default, not as readable letters.",,,,,,
+RH-PROF-001,Profile & Avatar,P1,YES,UI,Account page shows my details,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Web: click 'Account' in the top menu. Mobile: tap 'Account' in the bottom bar.
+2. Verify the heading 'My Account'.
+3. Verify your name and email are shown.
+4. Verify a badge starting with 'Role:'.
+5. Verify the box 'Member Since' with the month and year.","Name, email, role badge and 'Member Since' are shown correctly for Account A.",,,,,,
+RH-PROF-002,Profile & Avatar,P1,YES,Functional,Upload a profile photo,Account A (Seller) exists and is logged in (normal window / app).,File: photo_small.jpg,"1. Open the Account page.
+2. Click 'Change Profile Photo' (or the small camera icon on the round picture).
+3. Web: choose photo_small.jpg in the file window. Android: tap 'Choose from Gallery' and pick a photo.
+4. Wait for the round picture to stop spinning.
+5. Verify the message 'Profile picture updated!'.",Your photo replaces the letter circle. Green message 'Profile picture updated!' appears.,,,,,,
+RH-PROF-003,Profile & Avatar,P1,NO,Functional,Profile photo is still there after refresh and re-login,RH-PROF-002 done.,None,"1. Refresh the page (Android: close and reopen the app).
+2. Open 'Account'.
+3. Verify the photo is still shown.
+4. Log out and log in again.
+5. Open 'Account' again.",The same profile photo is shown every time.,,,,,,
+RH-PROF-004,Profile & Avatar,P2,NO,Functional,Mobile photo options (camera / gallery),Android phone or web mobile view narrower than 600 px. Account A (Seller) exists and is logged in (normal window / app).,None,"1. Open 'Account'.
+2. Tap 'Change Profile Photo'.
+3. Verify a sheet titled 'Change Profile Photo' with two options: 'Take Photo' and 'Choose from Gallery'.
+4. Tap 'Take Photo' and take a picture (allow camera permission if asked).",Both options are listed. Taking a photo uploads it and shows 'Profile picture updated!'.,,,,,,
+RH-PROF-005,Profile & Avatar,P2,NO,Functional,Replace an existing profile photo,RH-PROF-002 done.,File: photo_bright.jpg,"1. Open 'Account'.
+2. Click 'Change Profile Photo'.
+3. Choose photo_bright.jpg.
+4. Wait for the upload to end.",The new photo replaces the old one. After refresh only the new photo shows.,,,,,,
+RH-PROF-006,Profile & Avatar,P2,NO,Functional,Large phone photo as profile picture,Account A (Seller) exists and is logged in (normal window / app).,File: photo_8MB.jpg,"1. Open 'Account'.
+2. Click 'Change Profile Photo'.
+3. Choose photo_8MB.jpg.
+4. Wait up to 30 seconds.","Photo uploads and shows, or a clear error message is shown. The app must not freeze or crash.",,,,,,
+RH-PROF-007,Profile & Avatar,P1,NO,Functional,Notification switch turns on and off,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Open 'Account' and find the card 'Notifications'.
+2. Verify the switch 'In-App Message Alerts' is ON and the text says ""You'll see a banner when a new message arrives"".
+3. Turn the switch OFF.
+4. Verify the text changes to 'Notifications are paused — tap to re-enable' (shown in red).
+5. Turn the switch ON again.",Text changes with the switch. Android: turning ON may show a window 'Enable Notifications' with buttons 'Not now' and 'Allow'.,,,,,,
+RH-PROF-008,Profile & Avatar,P2,NO,Functional,Notification choice is remembered,RH-PROF-007 done.,None,"1. Turn the switch OFF.
+2. Refresh the page (Android: close and reopen the app).
+3. Open 'Account' → 'Notifications'.",The switch is still OFF.,,,,,,
+RH-PROF-009,Profile & Avatar,P3,NO,UI,Info rows on Account page,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Open 'Account'.
+2. Verify three info rows: 'Buyer Protection & Escrow Guarantee', 'Service Provider Verification', 'Help & Support'.
+3. Tap each one.",All three rows are visible. (Tapping them currently does nothing — this is expected; do not report.),,,,,,
+RH-LST-001,"Create, Edit & Delete Listing + Form Validations",P0,YES,Functional,Post a new ad with all valid details (no photo),Account A (Seller) exists and is logged in (normal window / app).,"Category: Hotels | Listing Title: QA TEST Deluxe Room 2 Nights | Property / Service Name: QA Test Grand Hotel | Host / Provider Contact Phone: +91 98765 43210 | Location: Banjara Hills, Hyderabad | Google Maps Location Link: https://maps.google.com/?q=Hyderabad | Event / Reservation Date: any date at least 30 days from today | Deposit Paid ($): 500 | Original Total Price ($): 1000 | Your Resale Price ($): 650 | Detailed Description & Inclusions: QA test ad - please ignore. Breakfast included. | Reason for Reselling: Travel plans changed","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Click 'Publish Resale Ad'.
+16. Wait for the button text to finish ('Publishing Ad...').
+17. Verify the green message.
+18. Open the home page (Explore) and find the ad.
+19. Open 'My Ads' and find the ad.","Green message '✓ Listing posted successfully!' appears and the form closes. The ad 'QA TEST Deluxe Room 2 Nights' shows on Explore with price $650, crossed-out $1000 and a '-35%' badge, and under 'My Listed Ads' in My Ads.",,,,,,
+RH-LST-002,"Create, Edit & Delete Listing + Form Validations",P0,YES,Validation,Resale price equal to or higher than original price is rejected,Account A (Seller) exists and is logged in (normal window / app).,Original Total Price ($): 1000 | Your Resale Price ($): 1200 (Try 2: 1000),"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Your Resale Price ($)' and type 1200.
+16. Click 'Publish Resale Ad'.
+17. Read the red text under 'Your Resale Price ($)'.
+18. Change it to 1000 and click 'Publish Resale Ad' again.",Red text 'Must be less than original ($1000)' appears for both 1200 and 1000. Nothing is published.,,,,,,
+RH-LST-003,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Deposit higher than the original price is rejected,Account A (Seller) exists and is logged in (normal window / app).,Original Total Price ($): 1000 | Deposit Paid ($): 1500,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Deposit Paid ($)' and type 1500.
+16. Click 'Publish Resale Ad'.",Red text 'Cannot exceed total price' appears under Deposit Paid. Nothing is published.,,,,,,
+RH-LST-004,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Zero or negative original price is rejected,Account A (Seller) exists and is logged in (normal window / app).,Try 1: 0 | Try 2: -100,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Original Total Price ($)' and type 0.
+16. Click 'Publish Resale Ad' and read the text.
+17. Change to -100 and click 'Publish Resale Ad' again.",Red text 'Must be > 0' appears under Original Total Price ($) both times. Nothing is published.,,,,,,
+RH-LST-005,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Negative deposit is rejected,Account A (Seller) exists and is logged in (normal window / app).,Deposit Paid ($): -50,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Deposit Paid ($)' and type -50.
+16. Click 'Publish Resale Ad'.",Red text 'Must be >= 0' appears under Deposit Paid. Nothing is published.,,,,,,
+RH-LST-006,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Letters typed in price boxes are rejected,Account A (Seller) exists and is logged in (normal window / app).,Original Total Price ($): abc | Resale Price ($): xyz,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Original Total Price ($)' and try typing abc.
+16. Clear 'Your Resale Price ($)' and try typing xyz.
+17. Click 'Publish Resale Ad'.","Either the letters cannot be typed at all, or red text ('Must be > 0') appears. Nothing is published.",,,,,,
+RH-LST-007,"Create, Edit & Delete Listing + Form Validations",P0,YES,Validation,Required fields cannot be left empty,Account A (Seller) exists and is logged in (normal window / app).,All fields empty,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Do not type anything.
+4. Click 'Publish Resale Ad'.
+5. Scroll through the whole form and read every red message.","Red messages appear: 'Title is required', 'Property / Service name is required', 'Host / Provider phone number is required', 'Location is required', and 'Required' under Deposit Paid, Original Total Price and Your Resale Price. Nothing is published.",,,,,,
+RH-LST-008,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Reason for Reselling left empty,Account A (Seller) exists and is logged in (normal window / app).,Reason for Reselling: (empty); everything else valid,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Leave 'Reason for Reselling' empty.
+15. Click 'Publish Resale Ad'.
+16. Read all messages (also the one at the bottom of the screen).","The ad must NOT be published. A clear message about the reason is shown (the app currently shows 'Validation error: Cancellation Reason cannot be empty or blank.'). If the ad IS published, or no message is shown, mark FAIL.",,,,,,
+RH-LST-009,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Phone number with too few digits is rejected,Account A (Seller) exists and is logged in (normal window / app).,Phone: 12345,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Host / Provider Contact Phone' and type 12345.
+16. Click 'Publish Resale Ad'.
+17. Read the red text under the field and any message at the bottom of the screen.
+18. Verify the ad was NOT published (you are still on the form).",Red text 'Enter a valid phone number (7–15 digits)' appears. Nothing is published.,,,,,,
+RH-LST-010,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Phone number containing letters is rejected,Account A (Seller) exists and is logged in (normal window / app).,Phone: 98765abc12,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Host / Provider Contact Phone' and type 98765abc12.
+16. Click 'Publish Resale Ad'.
+17. Read the red text under the field and any message at the bottom of the screen.
+18. Verify the ad was NOT published (you are still on the form).",Red text 'Enter a valid phone number (7–15 digits)' appears. Nothing is published.,,,,,,
+RH-LST-011,"Create, Edit & Delete Listing + Form Validations",P2,NO,Validation,Accepted phone formats,Account A (Seller) exists and is logged in (normal window / app).,Format 1: +91 98765 43210 | Format 2: 9876543210 | Format 3: (040) 2345-6789,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Type Format 1 in the phone box and click 'Publish Resale Ad' ONLY if you want a real ad (otherwise just click outside the box and scroll).
+16. Verify no red text appears under the phone box.
+17. Repeat with Format 2.
+18. Repeat with Format 3.",No red text appears under the phone box for any of the three formats.,,,,,,
+RH-LST-012,"Create, Edit & Delete Listing + Form Validations",P2,NO,Validation,Phone box stops at 20 characters,Account A (Seller) exists and is logged in (normal window / app).,Type: 123456789012345678901234567890,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Click 'Host / Provider Contact Phone'.
+4. Type the 30 digits.
+5. Count the characters in the box.",Only the first 20 characters are accepted.,,,,,,
+RH-LST-013,"Create, Edit & Delete Listing + Form Validations",P2,NO,Validation,Description and Reason character limits,Account A (Seller) exists and is logged in (normal window / app).,Type 250 letters (e.g. paste the letter 'a' 250 times),"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Click 'Detailed Description & Inclusions' and paste 250 letters.
+4. Look at the counter under the box (e.g. 200/200).
+5. Click 'Reason for Reselling' and paste 250 letters.
+6. Look at its counter.",Each box stops at 200 characters and the counter shows 200/200.,,,,,,
+RH-LST-014,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Event date: past dates and dates beyond 1 year cannot be picked,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Verify the date box shows a date 14 days from today by default.
+4. Click the 'Event / Reservation Date' box.
+5. In the calendar look at yesterday and earlier dates.
+6. Try to click yesterday's date.
+7. Move the calendar forward by 13 months.
+8. Try to click a date that is more than 1 year from today.",Yesterday and earlier dates are greyed out and cannot be selected. Dates more than 365 days from today are also greyed out.,,,,,,
+RH-LST-015,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Category dropdown has all 7 options,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Click the 'Category' dropdown.
+4. Read every option.","Options are exactly: Hotels, Venues, Photography, Catering, Gyms, Events, Others.",,,,,,
+RH-LST-016,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Optional fields can be left empty (Google Maps link and Description),Account A (Seller) exists and is logged in (normal window / app).,Google Maps Location Link: (empty) | Description: (empty),"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Clear 'Google Maps Location Link (Optional)'.
+16. Clear 'Detailed Description & Inclusions'.
+17. Click 'Publish Resale Ad'.
+18. Open the new ad as Account A.","Ad is published. On the ad page, tapping 'Google Maps' later shows 'No Google Maps link was provided for this ad.'",,,,,,
+RH-LST-017,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Special characters and emoji in text,Account A (Seller) exists and is logged in (normal window / app).,"Listing Title: QA TEST <b>Suite</b> & ""Pool"" 😀 | Description: Line1 / Line2 'quotes' % $ #","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Replace Listing Title with the special-character title.
+16. Replace Description with the special text.
+17. Click 'Publish Resale Ad'.
+18. Open the ad on the home page and on its detail page.","Title and description are shown exactly as typed (as plain text). No blank page, no crash, no broken layout.",,,,,,
+RH-LST-018,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Very long title does not break the layout,Account A (Seller) exists and is logged in (normal window / app).,"Listing Title: paste 150 letters with spaces, e.g. 'QA TEST Very Long Title ' repeated 6 times","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Replace Listing Title with the long text.
+16. Click 'Publish Resale Ad'.
+17. Look at the ad card on the home page.
+18. Open the ad page.",Long title is cut with '...' or wrapped. Nothing overlaps; price and buttons remain visible.,,,,,,
+RH-LST-019,"Create, Edit & Delete Listing + Form Validations",P1,NO,Functional,Location quick-pick chips fill the Location box,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Scroll to 'Location (City / State / Area)'.
+4. Click one of the city chips shown above the line 'or type your area'.
+5. Look at the Location box.
+6. Verify the chosen chip is highlighted green.",The Location box gets the chosen city and the chip turns green.,,,,,,
+RH-LST-020,"Create, Edit & Delete Listing + Form Validations",P0,YES,Functional,Edit my own ad,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,New Title: QA TEST Deluxe Room EDITED | New Resale Price ($): 600,"1. Open 'My Ads'.
+2. On the ad 'QA TEST Deluxe Room 2 Nights' click 'Edit Ad' (Android: tap the three-dot 'Ad options' → 'Edit Listing').
+3. Verify all boxes are already filled with the old values.
+4. Change Listing Title to the New Title.
+5. Change 'Resale Asking Price ($)' to 600.
+6. Click 'Save & Update Ad'.
+7. Verify the green message.
+8. Open the ad from Explore.",Green message '✓ Ad updated successfully!' appears. The ad now shows the new title and the new price $600.,,,,,,
+RH-LST-021,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Edit: resale price not lower than original is rejected,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,Resale Asking Price ($): 1000 (original is 1000),"1. Open 'My Ads' and click 'Edit Ad' on the ad.
+2. Change 'Resale Asking Price ($)' to 1000.
+3. Click 'Save & Update Ad'.",Red text 'Must be less than original price' appears. Nothing is saved.,,,,,,
+RH-LST-022,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Edit: Reason for Reselling cannot be emptied,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,Reason for Reselling: (empty),"1. Open 'My Ads' and click 'Edit Ad'.
+2. Clear 'Reason for Reselling'.
+3. Click 'Save & Update Ad'.",Red text 'Reason is required' appears. Nothing is saved.,,,,,,
+RH-LST-023,"Create, Edit & Delete Listing + Form Validations",P1,NO,Validation,Edit: required fields empty,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,"Clear Title, Property / Service Name, Phone, Location","1. Open 'My Ads' and click 'Edit Ad'.
+2. Clear Listing Title, Property / Service Name, Host / Provider Contact Phone and Location.
+3. Click 'Save & Update Ad'.","Red texts: 'Title is required', 'Property / Service name is required', 'Host / Provider phone number is required', 'Location is required'. Nothing is saved.",,,,,,
+RH-LST-024,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Leaving the edit page without saving keeps the old data,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,New Title: SHOULD NOT SAVE,"1. Open 'My Ads' and click 'Edit Ad'.
+2. Change the Listing Title to the New Title.
+3. Do NOT click save. Press the browser Back button (Android: phone Back).
+4. Open the ad again.",The ad still has its old title.,,,,,,
+RH-LST-025,"Create, Edit & Delete Listing + Form Validations",P0,YES,Functional,Delete my own ad,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,Reason: Sold / Transferred on ResaleHub,"1. Open 'My Ads'.
+2. Click 'Delete Ad' on the ad (Android: three-dot menu → 'Delete Ad').
+3. Verify the window 'Delete Listing' with the question 'Why are you deleting this advertisement?'.
+4. Verify the five reasons: 'Sold / Transferred on ResaleHub', 'Sold / Transferred outside ResaleHub', 'Cancelled / Refunded by hotel or provider', 'Mistake in listing / Want to modify & re-post', 'Other reason'.
+5. Select 'Sold / Transferred on ResaleHub'.
+6. Click 'Confirm & Delete Ad'.
+7. Verify the message.
+8. Open the home page and look for the ad.",Green message '✓ Listing successfully deleted from the marketplace.' The ad disappears from My Ads and Explore.,,,,,,
+RH-LST-026,"Create, Edit & Delete Listing + Form Validations",P1,NO,Functional,Delete with reason 'Other reason' shows a text box,Account A (Seller) exists and is logged in (normal window / app). Another live QA TEST ad.,Other reason text: Testing delete,"1. Open 'My Ads' and click 'Delete Ad' on a QA TEST ad.
+2. Select 'Other reason'.
+3. Verify a box with the hint 'Please specify the reason...' appears.
+4. Type the text.
+5. Click 'Confirm & Delete Ad'.",Ad is deleted with the same green message.,,,,,,
+RH-LST-027,"Create, Edit & Delete Listing + Form Validations",P1,NO,Functional,Cancel on the delete window keeps the ad,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,None,"1. Open 'My Ads' and click 'Delete Ad'.
+2. Click 'Cancel'.
+3. Look at the list.",Window closes. The ad is still listed.,,,,,,
+RH-LST-028,"Create, Edit & Delete Listing + Form Validations",P1,NO,Functional,Deleted ad link no longer works,"Account A (Seller) exists and is logged in (normal window / app). You copied the share link of a QA TEST ad BEFORE deleting it, then deleted the ad.",Link: the saved share link,"1. Open an Incognito window.
+2. Paste the saved link and press Enter.",Page 'Listing Not Found or Removed' appears with a 'Return to Marketplace' button.,,,,,,
+RH-LST-029,"Create, Edit & Delete Listing + Form Validations",P2,NO,UI,My Ads empty state for a new user,Logged in as an account that has NO ads (use Account B).,None,"1. Open 'My Ads'.
+2. Read the page.",Message 'You have not published any resale ads yet.' and 'Have a non-refundable booking you cannot use? Resell it now!' and a button 'Publish Your First Ad' (clicking it opens the Post form).,,,,,,
+RH-LST-030,"Create, Edit & Delete Listing + Form Validations",P2,NO,UI,Ad options menu in My Ads (mobile),Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first). Android or mobile view.,None,"1. Open 'My Ads'.
+2. Tap the three dots ('Ad options') on the ad.
+3. Read the menu items.","Menu shows 'View Ad Details', 'Share Ad', 'Edit Listing' and 'Delete Ad' (each with a short grey description).",,,,,,
+RH-LST-031,"Create, Edit & Delete Listing + Form Validations",P1,NO,Functional,Owner sees Edit Ad / Delete Listing on own ad page,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,None,"1. Open the ad 'QA TEST Deluxe Room 2 Nights' from Explore.
+2. Look at the top of the page.",Buttons 'Edit Ad' and 'Delete Listing' are visible. 'Chat with Seller' on your own ad shows 'This is your own listing.' when tapped.,,,,,,
+RH-LST-032,"Create, Edit & Delete Listing + Form Validations",P2,NO,Functional,Posting while logged out in another tab,Account A (Seller) exists and is logged in (normal window / app). You are on the filled Post form.,None,"1. Fill the Post form completely (do not submit).
+2. Open a second tab with https://resalehub.in and click 'Logout'.
+3. Go back to the first tab.
+4. Click 'Publish Resale Ad'.",Ad is NOT posted. A message such as 'Please log in first to post an ad.' or a login screen appears. No crash.,,,,,,
+RH-IMG-001,"Photos, Cover & Watermark",P0,YES,Functional,Add one photo and publish,Account A (Seller) exists and is logged in (normal window / app).,File: photo_small.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Scroll to 'Listing Photos (Optional — up to 5)'.
+16. Verify the counter shows '0/5 photos'.
+17. Web: click the upload box 'Click to select up to 5 photos'. Android: tap it and choose 'Choose from Gallery (up to 5)'.
+18. Choose photo_small.jpg.
+19. Verify the counter shows '1/5 photos' and a small thumbnail with a green 'Cover' badge.
+20. Click 'Publish Resale Ad'.
+21. Open the new ad.",Thumbnail and 'Cover' badge appear. During upload a green text such as 'Optimizing & uploading 1/1...' is shown. Ad is posted (✓ Listing posted successfully!) and the photo is visible on the card and the ad page.,,,,,,
+RH-IMG-002,"Photos, Cover & Watermark",P0,YES,Functional,Add 5 photos in one go,Account A (Seller) exists and is logged in (normal window / app).,"Files: photo_1.jpg, photo_2.jpg, photo_3.jpg, photo_4.jpg, photo_5.jpg (select all 5 together)","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Click the photo upload box.
+16. Select all 5 files at once (hold Ctrl and click each file; Android: tick 5 photos).
+17. Confirm the selection.
+18. Look at the photo area.","Counter shows '5/5 photos'. Five thumbnails are shown, only the first has the 'Cover' badge, others show 'Set Cover'.",,,,,,
+RH-IMG-003,"Photos, Cover & Watermark",P1,YES,Validation,Selecting 6 photos adds only 5,Account A (Seller) exists and is logged in (normal window / app).,Files: photo_1.jpg … photo_6.jpg (select all 6 together),"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Click the photo upload box.
+16. Select all 6 files together.
+17. Confirm the selection.",Only 5 photos are added ('5/5 photos'). A message 'Maximum 5 photos per listing reached.' appears.,,,,,,
+RH-IMG-004,"Photos, Cover & Watermark",P1,NO,Validation,Cannot add a 6th photo after 5 are added,Account A (Seller) exists and is logged in (normal window / app). Form already has 5 photos (RH-IMG-002).,File: photo_6.jpg,"1. Look for the 'Add Photo' tile in the photo area.
+2. If a tile or box is still visible, click it and try to add photo_6.jpg.",The 'Add Photo' tile is hidden OR the message 'You can attach up to 5 photos per listing.' appears. Counter stays at 5/5 photos.,,,,,,
+RH-IMG-005,"Photos, Cover & Watermark",P1,NO,Functional,Remove a photo with the X button,Account A (Seller) exists and is logged in (normal window / app). Form has 3 photos.,None,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Add 3 photos (photo_1, photo_2, photo_3).
+4. Click the small X on the FIRST photo (the one with 'Cover').
+5. Look at the counter and the badges.",Counter shows '2/5 photos'. The removed photo is gone and the next photo now has the 'Cover' badge.,,,,,,
+RH-IMG-006,"Photos, Cover & Watermark",P1,NO,Functional,Choose which photo is the Cover,Account A (Seller) exists and is logged in (normal window / app). Form has 3 photos.,"Files: photo_1.jpg, photo_2.jpg, photo_3.jpg","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add photo_1, photo_2, photo_3.
+16. On the THIRD photo click 'Set Cover'.
+17. Verify that photo moves to the first place and shows 'Cover'.
+18. Click 'Publish Resale Ad'.
+19. Look at the ad card on the home page.",The photo you set as Cover is the picture shown on the ad card and the first picture on the ad page.,,,,,,
+RH-IMG-007,"Photos, Cover & Watermark",P0,YES,Functional,Large raw photo (8 MB) is accepted and uploaded,Account A (Seller) exists and is logged in (normal window / app).,File: photo_8MB.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add photo_8MB.jpg.
+16. Verify NO red error appears.
+17. Click 'Publish Resale Ad'.
+18. Watch the green progress text.
+19. Wait until the ad is posted (up to 60 seconds).",Photo is accepted. Progress text 'Optimizing & uploading 1/1...' shows. Ad is posted and the photo displays.,,,,,,
+RH-IMG-008,"Photos, Cover & Watermark",P0,YES,Validation,Photo bigger than 10 MB is skipped with a clear message,Account A (Seller) exists and is logged in (normal window / app).,File: photo_12MB.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Add photo_12MB.jpg.",Red message '1 photo(s) exceeded the 10 MB raw file limit and were skipped.' appears. Counter stays '0/5 photos'.,,,,,,
+RH-IMG-009,"Photos, Cover & Watermark",P2,NO,Validation,Mixed selection: good photos + one too-big photo,Account A (Seller) exists and is logged in (normal window / app).,"Files: photo_1.jpg, photo_2.jpg, photo_12MB.jpg (select together)","1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select the three files together.",Two photos are added ('2/5 photos'). Red message '1 photo(s) exceeded the 10 MB raw file limit and were skipped.' appears.,,,,,,
+RH-IMG-010,"Photos, Cover & Watermark",P2,NO,Negative,Non-photo file (PDF) cannot be used as a photo,Account A (Seller) exists and is logged in (normal window / app).,File: not_a_photo.pdf,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Click the photo upload box.
+4. In the file window try to select not_a_photo.pdf (you may need to switch the file type filter to 'All files').","PDF cannot be selected, OR the app shows a clear error. The app must not crash or show a broken thumbnail.",,,,,,
+RH-IMG-011,"Photos, Cover & Watermark",P0,YES,Functional,'ResaleHub' watermark is in the bottom-right corner,Account A (Seller) exists and is logged in (normal window / app).,File: photo_small.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add photo_small.jpg.
+16. Click 'Publish Resale Ad'.
+17. Open the ad page and look at the main photo at full size.
+18. Look at all four corners of the picture.","The text 'ResaleHub' (semi-transparent, on a small dark rounded label) appears ONLY at the bottom-right corner with a small gap from the edges. Not in any other corner.",,,,,,
+RH-IMG-012,"Photos, Cover & Watermark",P1,NO,Functional,Watermark is readable on a bright photo,Account A (Seller) exists and is logged in (normal window / app).,File: photo_bright.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add photo_bright.jpg and publish.
+16. Open the ad page.
+17. Zoom into the bottom-right corner.",'ResaleHub' text is clearly readable on the bright picture.,,,,,,
+RH-IMG-013,"Photos, Cover & Watermark",P1,NO,Functional,Watermark is readable on a dark photo,Account A (Seller) exists and is logged in (normal window / app).,File: photo_dark.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add photo_dark.jpg and publish.
+16. Open the ad page.
+17. Zoom into the bottom-right corner.",'ResaleHub' text is clearly readable on the dark picture.,,,,,,
+RH-IMG-014,"Photos, Cover & Watermark",P1,NO,Functional,Watermark is on every photo,Account A (Seller) exists and is logged in (normal window / app). An ad exists with 5 photos (RH-IMG-002 then publish).,None,"1. Open the 5-photo ad.
+2. Swipe / click through all 5 photos.
+3. On each photo look at the bottom-right corner.",All 5 photos carry the 'ResaleHub' watermark in the bottom-right.,,,,,,
+RH-IMG-015,"Photos, Cover & Watermark",P1,NO,Functional,Uploaded photo is much smaller than the original,Account A (Seller) exists and is logged in (normal window / app). Web only. Ad published with photo_8MB.jpg (RH-IMG-007).,None,"1. Open the ad page on web.
+2. Right-click the photo and choose 'Open image in new tab'.
+3. Look at the browser tab title (it shows the size, for example '1280 × 960').
+4. Right-click the picture → 'Save image as…' and save it.
+5. Check the saved file size in File Explorer (right-click → Properties).",Longest side is 1280 pixels or less. File size is far smaller than 8 MB — roughly 80–150 KB. Write the real numbers in Actual Result.,,,,,,
+RH-IMG-016,"Photos, Cover & Watermark",P1,YES,Functional,Ad page photo carousel with counter and dots,An ad with 3 or more photos exists. Any user.,None,"1. Open the multi-photo ad.
+2. Look at the photo area.
+3. Verify a counter such as '1/3' and small dots under the picture.
+4. Web: click the arrow or swipe with the mouse. Mobile: swipe left with your finger.
+5. Verify the counter changes to '2/3' and the dot moves.",Photos change smoothly. Counter and dots follow the current photo.,,,,,,
+RH-IMG-017,"Photos, Cover & Watermark",P2,NO,UI,Photo-count badge on the ad card,A 3-photo ad and a 1-photo ad exist.,None,"1. Open the home page.
+2. Look at the bottom-left of the 3-photo ad card photo.
+3. Look at the same place on the 1-photo ad.",The 3-photo ad shows a small badge '1/3' next to the category name. The 1-photo ad shows no counter.,,,,,,
+RH-IMG-018,"Photos, Cover & Watermark",P1,NO,Functional,Edit ad: add a new photo to an existing ad,Account A (Seller) exists and is logged in (normal window / app). Ad with 2 photos.,File: photo_3.jpg,"1. Open 'My Ads' → 'Edit Ad' on the ad.
+2. Verify the existing 2 photos are shown and the counter says '2/5 photos'.
+3. Add photo_3.jpg.
+4. Click 'Save & Update Ad'.
+5. Open the ad page.",Ad now has 3 photos. Counter on the ad page shows '1/3'. New photo has the watermark.,,,,,,
+RH-IMG-019,"Photos, Cover & Watermark",P1,NO,Functional,Edit ad: remove a photo,Account A (Seller) exists and is logged in (normal window / app). Ad with 3 photos.,None,"1. Open 'Edit Ad' on the 3-photo ad.
+2. Click X on the second photo.
+3. Click 'Save & Update Ad'.
+4. Open the ad page.",Ad now has 2 photos.,,,,,,
+RH-IMG-020,"Photos, Cover & Watermark",P1,NO,Functional,Edit ad: change the cover photo,Account A (Seller) exists and is logged in (normal window / app). Ad with 3 photos.,None,"1. Open 'Edit Ad'.
+2. Click 'Set Cover' on the third photo.
+3. Click 'Save & Update Ad'.
+4. Look at the ad card on the home page.",The newly chosen cover photo is the picture on the card and first on the ad page.,,,,,,
+RH-IMG-021,"Photos, Cover & Watermark",P1,NO,Functional,Ad with no photo shows a default picture,An ad published without photos (RH-LST-001).,None,"1. Open the home page.
+2. Look at the ad card of the no-photo ad.
+3. Open the ad page.","A default picture is shown. No broken-image icon, no empty grey box, no error.",,,,,,
+RH-IMG-022,"Photos, Cover & Watermark",P2,NO,Functional,Camera capture (Android),Account A (Seller) exists and is logged in (normal window / app). Android phone.,None,"1. Open 'Post Ad'.
+2. Tap the photo area.
+3. Verify the sheet 'Add Listing Photos (0/5)' with 'Choose from Gallery (up to 5)' and 'Take Photo with Camera'.
+4. Tap 'Take Photo with Camera' and allow camera permission.
+5. Take a photo and confirm.",Photo is added ('1/5 photos' with 'Cover').,,,,,,
+RH-IMG-023,"Photos, Cover & Watermark",P2,NO,Functional,Upload progress and button lock,Account A (Seller) exists and is logged in (normal window / app).,Files: photo_1.jpg … photo_5.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add 5 photos.
+16. Click 'Publish Resale Ad'.
+17. While uploading read the button text and the green progress text.
+18. Try to click the photo thumbnails or the button again.",Button changes to 'Publishing Ad...' and is not clickable. Green text 'Optimizing & uploading 1/5...' then 2/5… is shown. Thumbnails cannot be changed during upload.,,,,,,
+RH-IMG-024,"Photos, Cover & Watermark",P2,NO,Functional,Portrait phone photo is not rotated sideways,Account A (Seller) exists and is logged in (normal window / app). Phone photo taken in portrait (standing) mode.,File: a portrait photo from your phone,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
+2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
+3. Select Category 'Hotels'.
+4. Type the Listing Title.
+5. Type the Property / Service Name.
+6. Type the Host / Provider Contact Phone.
+7. Type the Location.
+8. Type the Google Maps Location Link.
+9. Click the Event / Reservation Date box, pick the date in the calendar and confirm.
+10. Type the Deposit Paid.
+11. Type the Original Total Price.
+12. Type Your Resale Price.
+13. Type the Detailed Description & Inclusions.
+14. Type the Reason for Reselling.
+15. Add the portrait photo.
+16. Publish.
+17. Open the ad page.","Photo is shown upright, the same way you took it.",,,,,,
+RH-IMG-025,"Photos, Cover & Watermark",P3,NO,Functional,Booking proof upload (NOT in current build),None.,None,"1. Open the 'Post Free Ad' form.
+2. Scroll through the whole form.
+3. Look for any field named 'Booking Proof' or 'Upload proof'.",No booking-proof field exists in this version. Mark Web / Android / iOS as N/A. Tell your lead ONLY if you do see such a field.,,,,,,
+RH-FEED-001,"Home Feed, Search, Categories & Listing Details",P0,YES,Functional,Home feed loads with ad cards and deal counter,None (guest or logged in). At least 3 ads exist.,None,"1. Open https://resalehub.in.
+2. Wait for loading to finish.
+3. Read the heading above the ads.
+4. Read the small green label on the right of the heading.
+5. Count the cards.","Heading 'Fresh Recommendations Across India' is shown. A green label such as '6 Deals' matches the number of cards. Each card shows photo, price, title, location and date.",,,,,,
+RH-FEED-002,"Home Feed, Search, Categories & Listing Details",P1,YES,Functional,Search finds ads by title word,At least one ad title contains the word 'Hotel' or 'QA TEST'.,Search text: QA TEST,"1. Click the search bar 'Search hotels, venues, events, catering or keywords...'.
+2. Type the Search text.
+3. Look at the cards.","Only ads whose title, location or host name contains 'QA TEST' are shown. The deal counter updates.",,,,,,
+RH-FEED-003,"Home Feed, Search, Categories & Listing Details",P1,NO,Negative,Search with no matching result shows empty message,None,Search text: zzzzqqq123,1. Type the Search text in the search bar.,A message 'No resale bookings found matching your search.' and 'Try clearing your category filter or search keywords.' is shown. Counter shows '0 Deals'.,,,,,,
+RH-FEED-004,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Search is not case-sensitive,An ad with 'Hotel' in its title exists.,Try 1: hotel | Try 2: HOTEL | Try 3: HoTeL,"1. Type Try 1 in the search bar and note the cards.
+2. Replace with Try 2.
+3. Replace with Try 3.",All three tries show the same ads.,,,,,,
+RH-FEED-005,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Search by city name,An ad in Hyderabad exists.,Search text: Hyderabad,1. Type the Search text.,Ads with location containing 'Hyderabad' are shown.,,,,,,
+RH-FEED-006,"Home Feed, Search, Categories & Listing Details",P1,YES,Functional,Category chips filter ads,Ads exist in at least two different categories.,"Chips: Hotels, Venues, Photography, Catering, Gyms, Events, Others, All","1. Click the chip 'Hotels'.
+2. Verify every card shows the HOTELS tag on its photo.
+3. Click each of the other chips one by one and verify the tag on cards matches.
+4. Click 'All'.",Only ads of the selected category are shown (or an empty message if none). 'All' shows everything again.,,,,,,
+RH-FEED-007,"Home Feed, Search, Categories & Listing Details",P3,NO,UI,Chip with no ads shows empty message,A category with no ads exists (for example 'Gyms').,None,1. Click the chip of a category that has no ads.,"Empty message 'No resale bookings found matching your search.' is shown, no crash.",,,,,,
+RH-FEED-008,"Home Feed, Search, Categories & Listing Details",P1,NO,Functional,Location picker: choose a city,None,Search city: Hyder,"1. Click the location chip that says 'All India' (left of the search bar).
+2. Verify a window titled 'Location' opens with the box 'Search city, state or area...'.
+3. Type the Search city text.
+4. Click the city in the list.
+5. Look at the heading.","Heading changes to 'Recommended in <city>'. Only ads from that city are shown, or the message 'No active resale ads in <city> right now.' with a button 'Browse All India Deals'.",,,,,,
+RH-FEED-009,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Return to All India,RH-FEED-008 done.,None,"1. Click the location chip.
+2. Click 'All India / All Locations'.
+3. Look at the heading.",Heading returns to 'Fresh Recommendations Across India' and all ads show.,,,,,,
+RH-FEED-010,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,'Browse All India Deals' button in an empty city,A city with no ads is selected.,City with no ads (try 'Shillong'),"1. Select the city.
+2. Click 'Browse All India Deals'.",All India ads are shown again.,,,,,,
+RH-FEED-011,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Use current location,Allow location access in the browser / phone when asked.,None,"1. Open the location window.
+2. Click 'Use current location' ('Auto-detect your location for nearest deals').
+3. Allow the permission if asked.
+4. Wait up to 10 seconds.","Your city is selected, OR a polite message appears if it cannot detect. No crash.",,,,,,
+RH-FEED-012,"Home Feed, Search, Categories & Listing Details",P1,NO,UI,Ad card contents,An ad with original $1000 and resale $650 exists.,None,"1. Find the ad card.
+2. Read the price line.
+3. Read the green badge at the top-left of the photo.
+4. Read the black tag at the bottom-left of the photo.
+5. Read the green 'Save $...' label.
+6. Read the date at the bottom-right.","Price $650 with crossed-out $1000, badge '-35%', category tag in capitals, 'Save $350', date like 'Sep 25' (month and day).",,,,,,
+RH-FEED-013,"Home Feed, Search, Categories & Listing Details",P0,YES,Functional,Open ad page as logged-in buyer,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Read the price box.
+3. Read 'Event Date', 'Host / Provider', 'Description & Booking Inclusions' and 'Reason for Reselling'.
+4. Scroll down to 'Direct Contact & Verification'.","Price box shows 'Original Booking Price:', 'Seller Deposit:', 'Resale Asking Price:' and 'Save $... off original'. 'Host / Provider' shows the real host name. Buttons 'Chat with Seller' and 'Contact Service Provider / Host' are present with the seller name and 'Original Buyer'.",,,,,,
+RH-FEED-014,"Home Feed, Search, Categories & Listing Details",P0,YES,Functional,Host contact window hides phone until 'Show Number',Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,Host phone typed by seller: +91 98765 43210,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Click 'Contact Service Provider / Host'.
+3. Verify the window 'Host & Service Provider Details'.
+4. Look at 'HOST DESK / CONTACT PHONE'. Verify only the first digits are visible and the rest is hidden (••••• ).
+5. Click 'Show Number' (or 'Show').
+6. Verify the full number and extra buttons 'WhatsApp' and 'Call Host'.
+7. Click 'Close'.","Number is masked first, then fully shown after 'Show Number'. The full number equals what Seller A typed. 'Google Maps' button is always listed.",,,,,,
+RH-FEED-015,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Google Maps button,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Ad has a Google Maps link.,Link used when posting: https://maps.google.com/?q=Hyderabad,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Open the host window.
+3. Click 'Google Maps'.",Google Maps opens in a new tab. For an ad without a link the message 'No Google Maps link was provided for this ad.' appears.,,,,,,
+RH-FEED-016,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,WhatsApp and Call buttons,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Android phone preferred.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Open the host window and click 'Show Number'.
+3. Tap 'WhatsApp'.
+4. Go back and tap 'Call Host'.","WhatsApp opens a chat with the number (if WhatsApp is installed, else browser WhatsApp page). 'Call Host' opens the phone dialer with the number. The number is also copied.",,,,,,
+RH-FEED-017,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Share window options,Any ad exists.,None,"1. Click the share icon on an ad card (bottom-right of the photo).
+2. Read the window 'Share Resale Ad'.
+3. Verify the sections 'SHARE VIA' and 'PAGE LINK'.
+4. Verify the buttons 'WhatsApp', 'Telegram', 'Facebook', 'X (Twitter)' and 'Copy'.
+5. Click 'Copy'.",All five options are shown. Message '✓ Ad link copied to clipboard!' appears.,,,,,,
+RH-FEED-018,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Back arrow on ad page,Any ad.,None,"1. Open an ad.
+2. Click the back arrow at top-left (tooltip 'Back to Feed').",You return to the home feed at the same place.,,,,,,
+RH-FEED-019,"Home Feed, Search, Categories & Listing Details",P3,NO,UI,How It Works strip,None,None,1. Look at the green strip under the category chips (mobile: 'HOW RESALEHUB WORKS').,"Three steps are shown: 'Seller Lists' (Share booking & host contact), 'Buyer Chats' (Talk with seller & host directly), 'Booking Confirmed' (Host approves & transfers). Mobile shows 'Seller Lists', 'Buyer Chats', 'Confirmed'.",,,,,,
+RH-FEED-020,"Home Feed, Search, Categories & Listing Details",P2,NO,Functional,Footer links and info windows,None,None,"1. Scroll to the bottom of the home page.
+2. Click 'Support'.
+3. Verify a window 'Support & Contact' with 'Email: support@resalehub.in'. Close it.
+4. Click 'Google Play' button and read the message. Close it.
+5. Click 'App Store' button and read the message. Close it.
+6. Click a category link such as 'Photography' and a city link such as 'Hyderabad'.",Support window shows the email. App-store buttons say the app is coming soon. Category and city links filter the feed.,,,,,,
+RH-FEED-021,"Home Feed, Search, Categories & Listing Details",P2,NO,UI,Layout changes between desktop and mobile width,Web on laptop.,None,"1. Open the site in a wide window.
+2. Drag the window edge to make it narrower than a phone (about 450 px).
+3. Look at the navigation.","Top menu turns into a bottom bar with 'Explore', 'Chats', 'Post Ad', 'My Ads', 'Account/Log In'. Nothing overlaps; text is readable.",,,,,,
+RH-FEED-022,"Home Feed, Search, Categories & Listing Details",P3,NO,Functional,Load more ads while scrolling (only if more than 20 ads exist),More than 20 live ads exist. Otherwise mark N/A.,None,"1. Scroll to the bottom of the feed.
+2. Wait 3 seconds.
+3. Scroll again.",More ads load automatically (page of 20 at a time). No duplicates.,,,,,,
+RH-CHAT-001,Transfer Chat & Booking Handover,P0,YES,Functional,Buyer starts a chat with the seller,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,"Message: Hi, is this still available? (QA TEST)","1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Click 'Chat with Seller'.
+3. Verify the chat screen opens (it shows 'Private Conversation').
+4. Click the message box (hint 'Message <seller name>...').
+5. Type the Message.
+6. Press Enter / tap the send button.
+7. Look at the chat.",Message appears on the right side in your colour with the time. The box is cleared.,,,,,,
+RH-CHAT-002,Transfer Chat & Booking Handover,P0,YES,Functional,Seller sees the buyer's message and replies,RH-CHAT-001 done.,"Reply: Yes, it is available. (QA TEST)","1. In the NORMAL window (Account A) click 'My Chats' (mobile: 'Chats').
+2. Verify the page heading 'Buyer Enquiries'.
+3. Click the conversation with Account B.
+4. Read the buyer's message.
+5. Type the Reply and send it.",Seller sees the conversation from 'QA Buyer B' with the message. The reply is sent and shown.,,,,,,
+RH-CHAT-003,Transfer Chat & Booking Handover,P0,YES,Functional,Buyer receives the seller's reply,RH-CHAT-002 done.,None,"1. Look at the Incognito window (Account B) chat screen without refreshing.
+2. Wait up to 20 seconds.",The seller's reply appears on the left side without you refreshing (instantly or within 15–20 seconds).,,,,,,
+RH-CHAT-004,Transfer Chat & Booking Handover,P1,NO,Functional,Unread badge on the Chats tab,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,Message: Another message (QA TEST),"1. Account B: open the home page (NOT the chat).
+2. Account A: open the chat with B and send 'Another message (QA TEST)'.
+3. Account B: look at 'My Chats' (mobile: 'Chats') in the menu.
+4. Account B: open My Chats and open the conversation.
+5. Look at the badge again.",A red number badge (1) appears on 'My Chats' / 'Chats'. After opening the conversation the badge disappears.,,,,,,
+RH-CHAT-005,Transfer Chat & Booking Handover,P1,NO,Functional,In-app banner when a message arrives (notifications ON),Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Account B has 'In-App Message Alerts' switched ON (Account → Notifications).,Message: Banner test,"1. Account B: stay on the home page.
+2. Account A: send 'Banner test' to B.
+3. Account B: watch the top of the screen for up to 20 seconds.",A banner with the sender's name and message pops up at the top of B's screen.,,,,,,
+RH-CHAT-006,Transfer Chat & Booking Handover,P2,NO,Functional,No banner when notifications are OFF,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Account B has 'In-App Message Alerts' switched OFF.,Message: Silent test,"1. Account B: stay on the home page.
+2. Account A: send 'Silent test' to B.
+3. Account B: wait 30 seconds.",No banner appears. The unread badge may still appear on 'My Chats'.,,,,,,
+RH-CHAT-007,Transfer Chat & Booking Handover,P2,NO,UI,Empty chat list for a new user,Logged in as an account that has never chatted (Account C).,None,1. Open 'My Chats'.,A friendly empty message 'No Conversations Yet' (for a buyer) is shown.,,,,,,
+RH-CHAT-008,Transfer Chat & Booking Handover,P1,NO,Validation,Empty / spaces-only message is not sent,You are inside a chat.,Message: (empty) and then 5 spaces,"1. Click the message box.
+2. Do not type anything and press Enter / tap send.
+3. Type 5 spaces and press send.",Nothing is sent. No empty bubble appears.,,,,,,
+RH-CHAT-009,Transfer Chat & Booking Handover,P2,NO,Functional,Long message and emoji,You are inside a chat.,"Message: paste 500 letters with spaces, then send 😀👍 नमस्ते","1. Paste the long message and send it.
+2. Send the emoji / Hindi message.",Long message wraps inside the bubble without breaking the screen. Emoji and Hindi text show correctly.,,,,,,
+RH-CHAT-010,Transfer Chat & Booking Handover,P2,NO,Functional,Star and delete my own message,You are inside a chat and sent at least one message.,None,"1. Long-press (mobile) or click (web) your own message.
+2. Verify the sheet shows 'Star Message' and 'Delete Message'.
+3. Choose 'Star Message' and check the star.
+4. Open the sheet again and choose 'Delete Message'.","Message is starred, then removed. The sheet for the OTHER person's message shows 'Star Message' only (no 'Delete Message').",,,,,,
+RH-CHAT-011,Transfer Chat & Booking Handover,P2,NO,Functional,Delete all messages in a conversation,A chat with several messages.,None,"1. In the chat open the menu and tap 'Delete All Messages'.
+2. Read the question 'Delete All Messages?'.
+3. Click 'Cancel' and check messages remain.
+4. Open the menu again → 'Delete All Messages' → click 'Delete All'.",Cancel keeps messages. 'Delete All' removes every message in this conversation.,,,,,,
+RH-CHAT-012,Transfer Chat & Booking Handover,P2,NO,Functional,Delete a conversation from the chat list,At least one conversation exists.,None,"1. Open 'My Chats'.
+2. Tap the options (three dots) on a conversation → 'Delete Conversation' ('Permanently removes all messages').
+3. In the window 'Delete Conversation?' click 'Cancel' first and verify it remains.
+4. Repeat and click 'Delete'.",After 'Delete' the message 'Conversation deleted' appears and the conversation is gone from the list.,,,,,,
+RH-CHAT-013,Transfer Chat & Booking Handover,P1,NO,Functional,Seller cannot chat with themselves,Account A (Seller) exists and is logged in (normal window / app). Account A has at least one live ad titled 'QA TEST Deluxe Room 2 Nights' (create it with RH-LST-001 first).,None,"1. Open your own ad.
+2. Tap 'Chat with Seller'.",Message 'This is your own listing.' appears. No chat opens.,,,,,,
+RH-CHAT-014,Transfer Chat & Booking Handover,P0,YES,Security (UI),Two buyers have separate private chats with the same seller,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Account C also logged in on a third window/phone (not deleted yet).,B message: From B only | C message: From C only,"1. Account B: chat with Seller and send 'From B only'.
+2. Account C: open the same ad, tap 'Chat with Seller', send 'From C only'.
+3. Account C: look at the messages in the chat.
+4. Account B: look at the messages in the chat.
+5. Account A: open 'My Chats' ('Buyer Enquiries') and open both conversations.","C cannot see B's message and B cannot see C's. Seller A sees two separate conversations, each with its own message only.",,,,,,
+RH-CHAT-015,Transfer Chat & Booking Handover,P1,NO,Functional,Handover: buyer verifies with the host,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Click 'Contact Service Provider / Host'.
+3. Click 'Show Number'.
+4. Compare the number with the number Seller A typed in the ad.",The number shown equals the host phone entered by the seller. (The actual booking transfer is arranged by phone/chat outside the app.),,,,,,
+RH-CHAT-016,Transfer Chat & Booking Handover,P1,NO,Functional,Handover: seller removes the ad after the deal,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. Buyer B and Seller A have an existing chat.,Delete reason: Sold / Transferred on ResaleHub,"1. Account A: open 'My Ads' and delete the ad using the reason 'Sold / Transferred on ResaleHub'.
+2. Account B: open 'My Chats'.
+3. Open the conversation if it is still listed.
+4. Account B: open the home page and look for the ad.",The ad disappears from Explore. The chat list does not crash; either the conversation is still shown or the message 'Listing information could not be loaded.' appears.,,,,,,
+RH-CHAT-017,Transfer Chat & Booking Handover,P3,NO,UI,Chat screen labels,Open any chat.,None,"1. Look at the top of the chat.
+2. Look for the lock label 'Private'.","Chat shows the other person's name, a 'Private' label and the 'Private Conversation' text.",,,,,,
+RH-PRIV-001,Privacy & Cross-User Access (UI checks),P0,YES,Security (UI),Buyer cannot edit or delete someone else's ad,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Look at the top right of the ad page.
+3. Look through the whole page for 'Edit Ad' and 'Delete Listing'.",NO 'Edit Ad' and NO 'Delete Listing' buttons are shown to Account B on Seller A's ad.,,,,,,
+RH-PRIV-002,Privacy & Cross-User Access (UI checks),P0,YES,Security (UI),My Ads shows only my own ads,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. Account B: open 'My Ads'.
+2. Look for 'QA TEST Deluxe Room 2 Nights' (Account A's ad).",Account A's ad is NOT in Account B's 'My Ads' list. B sees only B's own ads or the empty message.,,,,,,
+RH-PRIV-003,Privacy & Cross-User Access (UI checks),P0,YES,Security (UI),My Chats shows only my conversations,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window. A third account C had a chat with A.,None,"1. Account B: open 'My Chats'.
+2. Read every conversation.",B only sees conversations in which B took part. C's conversation with A is not visible.,,,,,,
+RH-PRIV-004,Privacy & Cross-User Access (UI checks),P0,YES,Security (UI),Guest cannot see any contact details on any ad,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.) At least 3 ads exist.,None,"1. Open 3 different ads one after another.
+2. On each ad search for a phone number, 'Google Maps' button, seller name, host name.","On all 3 ads: no phone number, no Google Maps button, no seller name, host shown as 'Log in to view'.",,,,,,
+RH-PRIV-005,Privacy & Cross-User Access (UI checks),P0,YES,Security (UI),Switching accounts does not show the previous user's data,Account A and Account B exist. Use ONE browser window.,None,"1. Log in as Account A and open 'My Ads', 'My Chats' and 'Account' (note the name).
+2. Click 'Logout'.
+3. Log in as Account B.
+4. Open 'My Ads', 'My Chats' and 'Account'.
+5. Look for Account A's name, photo, ads or chats.","No trace of Account A. Account B sees only B's own name, photo, ads and chats.",,,,,,
+RH-PRIV-006,Privacy & Cross-User Access (UI checks),P1,NO,Security (UI),Other users' email address is not visible,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Read the whole ad page and the chat screen.
+3. Look for any email address of Account A.",Account A's email address is not shown anywhere to Account B.,,,,,,
+RH-PRIV-007,Privacy & Cross-User Access (UI checks),P1,NO,Security (UI),Address bar and shared link do not contain personal data,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. In the Incognito window (Account B) open the home page and click the ad 'QA TEST Deluxe Room 2 Nights'.
+2. Read the address bar.
+3. Click the share icon and read the shared link.","The link contains only the page name and a random ad id (for example '/ad?id=3f2a...'). No phone number, email or name.",,,,,,
+RH-PRIV-008,Privacy & Cross-User Access (UI checks),P1,NO,Security (UI),Notifications do not leak to the next user on the same phone,Android phone. Account A logs out; Account B logs in on the same phone.,None,"1. Account A: log out.
+2. Account B: log in.
+3. Another user sends a message to A (not to B).
+4. Watch B's screen for 40 seconds.",B sees no banner or unread badge for messages meant for A.,,,,,,
+RH-PRIV-009,Privacy & Cross-User Access (UI checks),P1,NO,Security (UI),After logout the Chat link asks for login,Logged in as Account A. Copy a chat page address (while inside a chat the address bar shows '/chat?id=...').,Saved chat address,"1. Log out.
+2. Open an Incognito window.
+3. Paste the saved chat address and press Enter.",Login page appears. No messages are visible.,,,,,,
+RH-PRIV-010,Privacy & Cross-User Access (UI checks),P1,NO,Security (UI),Buyer B cannot post an ad on behalf of A or see A's drafts,Account A (Seller) is logged in in the NORMAL window and has a live ad 'QA TEST Deluxe Room 2 Nights' with a host phone number. Account B (Buyer) is logged in in the INCOGNITO window.,None,"1. Account B: click '+ Post Free Ad'.
+2. Look at the form and see whether any data of Account A is pre-filled.",The form is completely empty. Nothing from Account A appears.,,,,,,
+RH-COMP-001,Delete Account & Legal Pages,P0,YES,Functional,Privacy Policy page opens,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Link: https://resalehub.in/privacy.html,"1. Type the Link in the address bar and press Enter.
+2. Read the title in the browser tab.
+3. Scroll through the page.","A readable page titled 'Privacy Policy — ResaleHub' opens (not the app, not a blank page, not a 404). It includes a section about deleting your account.",,,,,,
+RH-COMP-002,Delete Account & Legal Pages,P0,YES,Functional,Terms of Use page opens,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),Link: https://resalehub.in/terms.html,"1. Type the Link in the address bar and press Enter.
+2. Scroll through the page.",A readable Terms of Use page opens.,,,,,,
+RH-COMP-003,Delete Account & Legal Pages,P1,YES,Functional,Footer legal links work,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Open the home page and scroll to the bottom.
+2. Click 'Privacy Policy'.
+3. Go back, click 'Terms of Use'.
+4. Go back, click 'Delete Account Info'.",'Privacy Policy' and 'Terms of Use' open their pages. 'Delete Account Info' opens the privacy page already scrolled to the delete-account section. (On Android the link opens in the phone browser.),,,,,,
+RH-COMP-004,Delete Account & Legal Pages,P2,NO,UI,Legal pages are readable on a phone,Phone or narrow browser window.,Links: /privacy.html and /terms.html,"1. Open both pages on a phone.
+2. Scroll up and down.
+3. Try to scroll sideways.",Text fits the screen. No sideways scrolling. Letters are readable without zooming.,,,,,,
+RH-COMP-005,Delete Account & Legal Pages,P1,YES,UI,Delete Account window and the DELETE safety check,Logged in as Account C (disposable). Create it just before this test.,Type: DELET (wrong) then DELETE,"1. Open 'Account'.
+2. Scroll to the bottom and find the red-outline button 'Delete Account' under 'Sign Out'.
+3. Click it.
+4. Read the window 'Delete Account' and the text.
+5. Look at the red button 'Delete Forever'; verify it is greyed out.
+6. Type DELET in the box 'DELETE'; verify the button stays greyed out.
+7. Type the last letter so it reads DELETE; verify the button turns red.","Warning says it permanently deletes your profile, active listings, uploaded photos and chat history and cannot be undone. 'Delete Forever' only works after exactly DELETE is typed (small letters 'delete' are also accepted).",,,,,,
+RH-COMP-006,Delete Account & Legal Pages,P2,NO,Functional,Cancel Delete Account,Logged in as Account C.,None,"1. Open the 'Delete Account' window.
+2. Click 'Cancel'.
+3. Check that you are still logged in.",Window closes. Account C is still logged in and unchanged.,,,,,,
+RH-COMP-007,Delete Account & Legal Pages,P0,YES,Functional,Delete the account permanently,Logged in as Account C. Account C has posted one QA TEST ad with a photo and has sent one chat message.,Type: DELETE,"1. Open 'Account' → 'Delete Account'.
+2. Type DELETE.
+3. Click 'Delete Forever'.
+4. Wait for the spinner to stop.
+5. Read the message at the bottom.
+6. Look at the page you are on.",Green message 'Your account and data have been permanently deleted.' appears. You are logged out and on the home page as a guest.,,,,,,
+RH-COMP-008,Delete Account & Legal Pages,P0,YES,Negative,Deleted account cannot log in,RH-COMP-007 done.,Email: Account C email | Password: Test@1234,"1. Open 'Log In'.
+2. Enter Account C email and password.
+3. Click 'Log In to Account →'.",Message 'Invalid email or password. ...' appears. Login is not possible.,,,,,,
+RH-COMP-009,Delete Account & Legal Pages,P1,NO,Functional,Deleted account's ads are gone,RH-COMP-007 done. You saved the share link of Account C's ad before deleting.,Link: the saved ad link,"1. Open the home page as a guest and look for Account C's ad.
+2. Open the saved ad link in Incognito.",Ad is not in the feed. The saved link shows 'Listing Not Found or Removed'.,,,,,,
+RH-COMP-010,Delete Account & Legal Pages,P1,NO,Functional,Same email can sign up again after deletion,RH-COMP-007 done.,Email: Account C email | Password: Test@1234 | Full Name: QA Delete C Again,"1. Open 'Sign Up'.
+2. Enter the same email as the deleted account.
+3. Click 'Create Free Account →'.","A fresh new account is created. It has no old ads, chats or photo.",,,,,,
+RH-COMP-011,Delete Account & Legal Pages,P2,NO,Functional,Support window,None,None,"1. Scroll to the footer and click 'Support'.
+2. Read the window.",A window 'Support & Contact' shows 'Email: support@resalehub.in' and 'Website: https://resalehub.in'.,,,,,,
+RH-COMP-012,Delete Account & Legal Pages,P2,NO,Functional,Legal pages work after refresh and in a new window,Open a NEW Incognito/Private window (Ctrl+Shift+N). Do NOT log in. (Android: log out first.),None,"1. Open https://resalehub.in/privacy.html.
+2. Press F5 (refresh).
+3. Open https://resalehub.in/terms.html in another new Incognito window.",Both pages load every time with their own content.,,,,,,
+RH-EDGE-001,Real-World Edge Cases,P1,NO,Edge,Very slow internet,Web on Chrome. Press F12 → 'Network' tab → change 'No throttling' to 'Slow 3G'. (Android: use a weak signal area.),None,"1. Open https://resalehub.in.
+2. Wait up to 60 seconds.
+3. Watch the screen while it loads.",A loading spinner or the ResaleHub loading screen is shown. The page eventually loads. No permanent blank white screen.,,,,,,
+RH-EDGE-002,Real-World Edge Cases,P1,NO,Edge,No internet when the feed is loaded,Home page already loaded. Then switch off Wi-Fi (or turn on Airplane mode).,None,"1. Switch the internet off.
+2. Refresh / pull down on the home page (Android: reopen the app).
+3. Read the screen.",A friendly message (for example 'Failed to load listings. Please check your connection.') or an empty feed is shown. The app does not crash.,,,,,,
+RH-EDGE-003,Real-World Edge Cases,P1,NO,Edge,No internet while publishing an ad,"Account A (Seller) exists and is logged in (normal window / app). Post form completely filled, with 2 photos.",None,"1. Click 'Publish Resale Ad'.
+2. Immediately switch the internet off.
+3. Wait up to 60 seconds.
+4. Read the message.
+5. Switch the internet on.
+6. Open 'My Ads' and count the ads with this title.",A red message (for example 'Failed to post listing: ...') appears. The button works again. No half-published or duplicate ad appears in My Ads.,,,,,,
+RH-EDGE-004,Real-World Edge Cases,P1,NO,Edge,Login without internet,Logged out. Internet switched off.,Email: Account A email | Password: Test@1234,"1. Open the Log In page.
+2. Fill the Test Data.
+3. Click 'Log In to Account →'.",Message 'Unable to reach the authentication server. Please check your internet connection...' appears. No crash.,,,,,,
+RH-EDGE-005,Real-World Edge Cases,P1,NO,Edge,Back button in the middle of the Post form,Account A (Seller) exists and is logged in (normal window / app).,Type in the first 3 boxes: QA TEST Back | QA Hotel | 9876543210,"1. Open the Post form.
+2. Fill the first 3 boxes.
+3. Press the browser Back button (Android: phone Back button).
+4. Open the Post form again.",You return to the previous page without any error. The new form is empty (nothing was saved).,,,,,,
+RH-EDGE-006,Real-World Edge Cases,P2,NO,Edge,Screen rotation while filling a form (Android),Account A (Seller) exists and is logged in (normal window / app). Android phone with auto-rotate ON.,Listing Title: QA TEST Rotate,"1. Open the Post form.
+2. Type the Listing Title and add one photo.
+3. Rotate the phone to landscape.
+4. Rotate back to portrait.","Typed text and the photo are still there. No crash, no overlapping or cut-off buttons.",,,,,,
+RH-EDGE-007,Real-World Edge Cases,P2,NO,Edge,Screen rotation on an ad page and chat (Android),Android phone with auto-rotate ON.,None,"1. Open an ad page.
+2. Rotate the phone.
+3. Open a chat and rotate again.","Layout adjusts. No crash, text stays readable.",,,,,,
+RH-EDGE-008,Real-World Edge Cases,P0,YES,Edge,Double-tap on 'Publish Resale Ad' creates only one ad,Account A (Seller) exists and is logged in (normal window / app). Post form completely filled.,Title: QA TEST Double Tap,"1. Double-click (Android: tap twice quickly) the 'Publish Resale Ad' button.
+2. Wait until it finishes.
+3. Open 'My Ads'.
+4. Count ads with the title 'QA TEST Double Tap'.",Exactly ONE ad 'QA TEST Double Tap' exists.,,,,,,
+RH-EDGE-009,Real-World Edge Cases,P1,NO,Edge,Double-tap on login button,Logged out.,Account A email and password,"1. Fill the login form.
+2. Double-click 'Log In to Account →'.","You are logged in once. No error message, no double screen.",,,,,,
+RH-EDGE-010,Real-World Edge Cases,P2,NO,Edge,Double-tap on chat send,Inside a chat.,Message: Double tap test,"1. Type the Message.
+2. Double-click the send button quickly.
+3. Count the bubbles.",Message appears once.,,,,,,
+RH-EDGE-011,Real-World Edge Cases,P1,NO,Edge,Refresh on an ad page,Web. Any ad open.,None,"1. Open an ad (the address bar shows '/ad?id=...').
+2. Press F5.",The same ad loads again after a short 'Loading Ad Details...' screen.,,,,,,
+RH-EDGE-012,Real-World Edge Cases,P2,NO,Edge,Browser zoom 50% and 200%,Web on laptop.,Press Ctrl and + / - to zoom,"1. Open the home page.
+2. Zoom to 200%.
+3. Scroll and read.
+4. Zoom to 50%.
+5. Reset with Ctrl+0.",Content stays usable. Buttons are clickable. No overlapping text.,,,,,,
+RH-EDGE-013,Real-World Edge Cases,P2,NO,Edge,Expired event date ad (ask lead),"Ask your lead for an ad whose Event Date is already in the past. If none exists, mark N/A.",None,"1. Find the ad.
+2. Open the ad page and read 'Event Date'.
+3. As the owner open 'Edit Ad' and look at the date.","Write exactly what you see (is it listed, is it labelled expired, can the date be edited). The app must not crash. Your lead decides if it is correct.",,,,,,
+RH-EDGE-014,Real-World Edge Cases,P2,NO,Edge,Hindi / Telugu text in ad and chat,Account A (Seller) exists and is logged in (normal window / app).,Listing Title: QA TEST ఇల్లు నమస్తే | Chat message: नमस्ते धन्यवाद,"1. Post an ad using the Listing Title.
+2. Look at the card and ad page.
+3. Send the chat message.",Characters are shown correctly (not boxes ▯▯▯ or question marks).,,,,,,
+RH-EDGE-015,Real-World Edge Cases,P2,NO,Edge,Quick tab switching,Account A (Seller) exists and is logged in (normal window / app).,None,"1. Tap/click 'Explore', 'Chats', 'My Ads', 'Account' rapidly 20 times.","App stays responsive. No crash, no blank screen.",,,,,,
+RH-EDGE-016,Real-World Edge Cases,P2,NO,Edge,Camera / photo permission denied (Android),Account A (Seller) exists and is logged in (normal window / app). Android phone.,None,"1. Settings → Apps → ResaleHub → Permissions → set Camera and Photos to 'Deny'.
+2. Open 'Post Ad' and try 'Take Photo with Camera'.
+3. Open 'Account' → 'Change Profile Photo' → 'Take Photo'.","App asks again, or shows a polite message. It must not crash.",,,,,,
+RH-EDGE-017,Real-World Edge Cases,P1,NO,Edge,App minimized and reopened (Android),Account A (Seller) exists and is logged in (normal window / app). Android phone. You are inside a chat.,None,"1. Press the Home button to minimize the app.
+2. Wait 2 minutes.
+3. Open ResaleHub again from recent apps.",You are still logged in and the chat is still open.,,,,,,
+RH-EDGE-018,Real-World Edge Cases,P2,NO,Edge,"Two tabs logged in, logout in one",Account A (Seller) exists and is logged in (normal window / app). Open the site in two tabs of the same window.,None,"1. In tab 1 click 'Logout'.
+2. In tab 2 click 'My Chats'.
+3. In tab 2 try '+ Post Free Ad' and publish a form.",Tab 2 does not crash. It shows a login prompt or message; no ad is posted.,,,,,,

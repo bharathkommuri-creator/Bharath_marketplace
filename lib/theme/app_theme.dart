@@ -63,6 +63,11 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: cardWhite,
+        hintStyle: TextStyle(
+          color: textMuted.withOpacity(0.5),
+          fontSize: 13.5,
+          fontWeight: FontWeight.w400,
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

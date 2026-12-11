@@ -16,8 +16,16 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static const TextStyle _transparentHintStyle = TextStyle(
+    color: Color(0x7864748B),
+    fontSize: 13.5,
+    fontWeight: FontWeight.w400,
+  );
+
   bool _isSignUp = false;
   bool _popScheduled = false;
+  bool _obscureLoginPassword = true;
+  bool _obscureSignupPassword = true;
 
   // Login Controllers (empty by default for real user input)
   final _loginIdentifierController = TextEditingController();
@@ -150,6 +158,7 @@ class _AuthScreenState extends State<AuthScreen> {
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(
                 hintText: 'name@example.com',
+                hintStyle: _transparentHintStyle,
                 prefixIcon: Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
               ),
             ),
@@ -194,73 +203,30 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  void _showMagicLinkDialog(BuildContext context) {
-    final emailController = TextEditingController(text: _loginIdentifierController.text.trim());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Row(
-          children: [
-            Icon(Icons.mark_email_read_outlined, color: AppTheme.primaryGreen, size: 24),
-            SizedBox(width: 8),
-            Text('Magic Login Link', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-          ],
+  Widget _buildShowPasswordButton({
+    required bool obscure,
+    required VoidCallback onToggle,
+  }) {
+    return TextButton.icon(
+      onPressed: onToggle,
+      style: TextButton.styleFrom(
+        foregroundColor: AppTheme.primaryGreen,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(
+        obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+        size: 17,
+        color: AppTheme.textMuted,
+      ),
+      label: Text(
+        obscure ? 'Show' : 'Hide',
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: AppTheme.primaryGreen,
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your email address. We will send a one-click login link so you can sign in without a password.',
-              style: TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                hintText: 'name@example.com',
-                prefixIcon: Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryGreen,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              final email = emailController.text.trim();
-              if (email.isEmpty) {
-                _showAuthError('Please enter your email.');
-                return;
-              }
-              Navigator.pop(ctx);
-              final auth = context.read<AuthProvider>();
-              final sent = await auth.sendMagicLink(email);
-              if (sent && context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('✓ Magic login link sent to $email. Please check your inbox.'),
-                    backgroundColor: AppTheme.primaryGreen,
-                    duration: const Duration(seconds: 4),
-                  ),
-                );
-              } else if (context.mounted && auth.lastError != null) {
-                _showAuthError(auth.lastError);
-              }
-            },
-            child: const Text('Send Magic Link', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
   }
@@ -480,7 +446,8 @@ class _AuthScreenState extends State<AuthScreen> {
         TextField(
           controller: _loginIdentifierController,
           decoration: const InputDecoration(
-            hintText: '+91 98765 43210 or email',
+            hintText: 'Enter number or email',
+            hintStyle: _transparentHintStyle,
             prefixIcon:
                 Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
           ),
@@ -490,7 +457,7 @@ class _AuthScreenState extends State<AuthScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text(
-              'Password / OTP:',
+              'Password',
               style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -512,11 +479,18 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         TextField(
           controller: _loginPasswordController,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: _obscureLoginPassword,
+          decoration: InputDecoration(
             hintText: 'Password',
+            hintStyle: _transparentHintStyle,
             prefixIcon:
-                Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
+                const Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
+            suffixIcon: _buildShowPasswordButton(
+              obscure: _obscureLoginPassword,
+              onToggle: () => setState(
+                () => _obscureLoginPassword = !_obscureLoginPassword,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 16),
@@ -591,24 +565,6 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 44,
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.darkForest,
-              side: const BorderSide(color: AppTheme.borderLight),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.mark_email_read_outlined, size: 18, color: AppTheme.primaryGreen),
-            label: const Text(
-              'Email Me a Magic Login Link',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-            onPressed: () => _showMagicLinkDialog(context),
-          ),
-        ),
         const SizedBox(height: 16),
         Center(
           child: InkWell(
@@ -655,7 +611,8 @@ class _AuthScreenState extends State<AuthScreen> {
         TextField(
           controller: _signupNameController,
           decoration: const InputDecoration(
-            hintText: 'e.g. Ramesh Kumar',
+            hintText: 'Name',
+            hintStyle: _transparentHintStyle,
             prefixIcon:
                 Icon(Icons.person_outline, color: AppTheme.textMuted, size: 20),
           ),
@@ -673,7 +630,8 @@ class _AuthScreenState extends State<AuthScreen> {
           controller: _signupPhoneController,
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(
-            hintText: '+91 98765 43210',
+            hintText: 'Enter number',
+            hintStyle: _transparentHintStyle,
             prefixIcon: Icon(Icons.phone_android_outlined,
                 color: AppTheme.textMuted, size: 20),
           ),
@@ -692,6 +650,7 @@ class _AuthScreenState extends State<AuthScreen> {
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(
             hintText: 'name@example.com',
+            hintStyle: _transparentHintStyle,
             prefixIcon:
                 Icon(Icons.mail_outline, color: AppTheme.textMuted, size: 20),
           ),
@@ -707,11 +666,18 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         TextField(
           controller: _signupPasswordController,
-          obscureText: true,
-          decoration: const InputDecoration(
+          obscureText: _obscureSignupPassword,
+          decoration: InputDecoration(
             hintText: 'Minimum 6 characters',
+            hintStyle: _transparentHintStyle,
             prefixIcon:
-                Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
+                const Icon(Icons.lock_outline, color: AppTheme.textMuted, size: 20),
+            suffixIcon: _buildShowPasswordButton(
+              obscure: _obscureSignupPassword,
+              onToggle: () => setState(
+                () => _obscureSignupPassword = !_obscureSignupPassword,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 16),
