@@ -7,8 +7,8 @@ import 'package:image/image.dart' as img;
 /// Operates strictly on [Uint8List] bytes (no `dart:io` `File` usage) to:
 /// 1. Accept raw smartphone photos up to 10 MB and bake EXIF orientation.
 /// 2. Resize proportionally so width and height are at most 1280 px.
-/// 3. Bake a permanent, semi-transparent "ResaleHub" watermark in the
-///    bottom-right corner inside a dark translucent pill with an emerald dot.
+/// 3. Bake a subtle, plain-text, low-contrast semi-transparent "ResaleHub"
+///    watermark in the bottom-right corner (no pill or solid background).
 /// 4. Compress to ~75% JPEG quality (~80 KB - 150 KB typical output).
 class ImageProcessingService {
   static const int maxPhotosPerListing = 5;
@@ -81,7 +81,7 @@ Uint8List _processBytesSync(Uint8List rawBytes) {
     working = rgb;
   }
 
-  // 3. Bake permanent bottom-right "ResaleHub" watermark
+  // 3. Bake subtle plain-text bottom-right "ResaleHub" watermark
   _applyBottomRightWatermark(working);
 
   // 4. Encode JPEG at ~75% quality; step down slightly if dense scene > ~175 KB
@@ -99,19 +99,18 @@ Uint8List _processBytesSync(Uint8List rawBytes) {
 void _applyBottomRightWatermark(img.Image canvas) {
   final w = canvas.width;
   final h = canvas.height;
-  if (w < 48 || h < 32) return;
+  if (w < 64 || h < 40) return;
 
-  final minDim = math.min(w, h);
-  final font = w >= 640 ? img.arial24 : img.arial14;
-
-  // Render label into a scratch RGBA buffer to measure exact glyph bounds
-  final scratch = img.Image(width: 240, height: 56, numChannels: 4);
+  // Render high-res glyphs with arial48 in scratch RGBA buffer, then scale down
+  // proportionally (~11.5% of image width, ~147px wide on 1280px photos) for
+  // crisp, readable plain-text watermark without any background pill.
+  final scratch = img.Image(width: 420, height: 96, numChannels: 4);
   img.drawString(
     scratch,
     'ResaleHub',
-    font: font,
-    x: 2,
-    y: 2,
+    font: img.arial48,
+    x: 6,
+    y: 6,
     color: img.ColorRgba8(255, 255, 255, 255),
   );
 
@@ -131,166 +130,67 @@ void _applyBottomRightWatermark(img.Image canvas) {
   }
   if (maxX < minX || maxY < minY) return;
 
-  final textW = maxX - minX + 1;
-  final textH = maxY - minY + 1;
+  final cropped = img.copyCrop(
+    scratch,
+    x: minX,
+    y: minY,
+    width: maxX - minX + 1,
+    height: maxY - minY + 1,
+  );
 
-  final padX = w >= 640 ? 12 : 8;
-  final padY = w >= 640 ? 7 : 5;
-  final dotRadius = w >= 640 ? 4.0 : 3.0;
-  final dotGap = w >= 640 ? 7 : 5;
-  final dotDiameter = (dotRadius * 2).round();
+  // Target balanced width: ~11.5% of image width (clamped 84px..148px)
+  final targetW = (w * 0.115).round().clamp(84, 148);
+  final glyphImg = targetW != cropped.width
+      ? img.copyResize(
+          cropped,
+          width: targetW,
+          interpolation: img.Interpolation.linear,
+        )
+      : cropped;
 
-  final pillW = padX * 2 + dotDiameter + dotGap + textW;
-  final pillH = math.max(textH + padY * 2, dotDiameter + padY * 2);
+  final textW = glyphImg.width;
+  final textH = glyphImg.height;
 
-  // Proportional inset strictly in bottom-right corner (16px-24px on standard photos)
-  int margin = (minDim * 0.022).round().clamp(16, 24);
-  if (pillW + margin * 2 > w) {
-    margin = math.max(4, (w - pillW) ~/ 2);
+  final minDim = math.min(w, h);
+  int marginX = (minDim * 0.02).round().clamp(14, 24);
+  int marginY = (minDim * 0.018).round().clamp(12, 20);
+  if (textW + marginX * 2 > w) {
+    marginX = math.max(4, (w - textW) ~/ 2);
   }
-  if (pillH + margin * 2 > h) {
-    margin = math.max(4, (h - pillH) ~/ 2);
+  if (textH + marginY * 2 > h) {
+    marginY = math.max(4, (h - textH) ~/ 2);
   }
 
-  final pillX = math.max(0, w - pillW - margin);
-  final pillY = math.max(0, h - pillH - margin);
-  final radius = pillH / 2.0;
+  final startX = math.max(0, w - textW - marginX);
+  final startY = math.max(0, h - textH - marginY);
 
-  // Subtle drop shadow (offset +2px, +2px)
-  _blendRoundedPill(
-    canvas,
-    x0: pillX + 2,
-    y0: pillY + 2,
-    pillW: pillW,
-    pillH: pillH,
-    radius: radius,
-    r: 0,
-    g: 0,
-    b: 0,
-    alpha: 0.24,
-  );
-
-  // Dark translucent pill background (#0F172A @ 64% opacity)
-  _blendRoundedPill(
-    canvas,
-    x0: pillX,
-    y0: pillY,
-    pillW: pillW,
-    pillH: pillH,
-    radius: radius,
-    r: 15,
-    g: 23,
-    b: 42,
-    alpha: 0.64,
-  );
-
-  // Emerald Green (#22c55e) brand dot inside left of pill
-  final dotCx = pillX + padX + dotRadius;
-  final dotCy = pillY + pillH / 2.0;
-  _blendCircle(
-    canvas,
-    cx: dotCx,
-    cy: dotCy,
-    radius: dotRadius,
-    r: 34,
-    g: 197,
-    b: 94,
-    alpha: 0.92,
-  );
-
-  // Draw crisp 1px text shadow + semi-transparent white "ResaleHub" glyphs
-  final textStartX = pillX + padX + dotDiameter + dotGap;
-  final textStartY = pillY + ((pillH - textH) ~/ 2);
-
+  // Plain-text balanced semi-transparent blend (no box or dot):
+  // - Soft 1px shadow (30% opacity) so bright photos stay clearly readable
+  // - Clean semi-transparent white letters (56% opacity)
   for (int gy = 0; gy < textH; gy++) {
     for (int gx = 0; gx < textW; gx++) {
-      final glyphAlpha = scratch.getPixel(minX + gx, minY + gy).a / 255.0;
+      final glyphAlpha = glyphImg.getPixel(gx, gy).a / 255.0;
       if (glyphAlpha <= 0.01) continue;
 
-      // 1px dark shadow for extra legibility
       _blendPixel(
         canvas,
-        textStartX + gx + 1,
-        textStartY + gy + 1,
+        startX + gx + 1,
+        startY + gy + 1,
         0,
         0,
         0,
-        glyphAlpha * 0.45,
+        glyphAlpha * 0.30,
       );
 
-      // Semi-transparent white foreground
       _blendPixel(
         canvas,
-        textStartX + gx,
-        textStartY + gy,
+        startX + gx,
+        startY + gy,
         255,
         255,
         255,
-        glyphAlpha * 0.90,
+        glyphAlpha * 0.56,
       );
-    }
-  }
-}
-
-void _blendRoundedPill(
-  img.Image canvas, {
-  required int x0,
-  required int y0,
-  required int pillW,
-  required int pillH,
-  required double radius,
-  required int r,
-  required int g,
-  required int b,
-  required double alpha,
-}) {
-  final leftCenter = x0 + radius;
-  final rightCenter = x0 + pillW - 1 - radius;
-  final centerY = y0 + (pillH - 1) / 2.0;
-
-  final minPy = math.max(0, y0);
-  final maxPy = math.min(canvas.height - 1, y0 + pillH - 1);
-  final minPx = math.max(0, x0);
-  final maxPx = math.min(canvas.width - 1, x0 + pillW - 1);
-
-  for (int py = minPy; py <= maxPy; py++) {
-    for (int px = minPx; px <= maxPx; px++) {
-      final clampedX = px < leftCenter
-          ? leftCenter
-          : (px > rightCenter ? rightCenter : px.toDouble());
-      final dx = px - clampedX;
-      final dy = py - centerY;
-      final dist = math.sqrt(dx * dx + dy * dy);
-      final coverage = (radius + 0.5 - dist).clamp(0.0, 1.0);
-      if (coverage <= 0) continue;
-      _blendPixel(canvas, px, py, r, g, b, alpha * coverage);
-    }
-  }
-}
-
-void _blendCircle(
-  img.Image canvas, {
-  required double cx,
-  required double cy,
-  required double radius,
-  required int r,
-  required int g,
-  required int b,
-  required double alpha,
-}) {
-  final minX = math.max(0, (cx - radius - 1).floor());
-  final maxX = math.min(canvas.width - 1, (cx + radius + 1).ceil());
-  final minY = math.max(0, (cy - radius - 1).floor());
-  final maxY = math.min(canvas.height - 1, (cy + radius + 1).ceil());
-
-  for (int py = minY; py <= maxY; py++) {
-    for (int px = minX; px <= maxX; px++) {
-      final dx = px - cx;
-      final dy = py - cy;
-      final dist = math.sqrt(dx * dx + dy * dy);
-      final coverage = (radius + 0.5 - dist).clamp(0.0, 1.0);
-      if (coverage <= 0) continue;
-      _blendPixel(canvas, px, py, r, g, b, alpha * coverage);
     }
   }
 }

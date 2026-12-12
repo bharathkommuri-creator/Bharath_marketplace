@@ -259,19 +259,22 @@ void main() {
       expect(decodedOut!.width, equals(1280));
       expect(decodedOut.height, equals(960));
 
-      // Verify bottom-right quadrant contains darkened/emerald watermark pixels
-      bool foundWatermarkDiff = false;
-      for (int y = decodedOut.height - 90; y < decodedOut.height - 10; y++) {
-        for (int x = decodedOut.width - 260; x < decodedOut.width - 10; x++) {
+      // Verify bottom-right corner contains subtle plain-text watermark pixels
+      // AND has NO dark high-contrast pill background (min pixel brightness > 140)
+      final bg = decodedOut.getPixel(40, 40);
+      bool foundSubtleWatermark = false;
+      num minBrightness = 255;
+      for (int y = decodedOut.height - 70; y < decodedOut.height - 6; y++) {
+        for (int x = decodedOut.width - 180; x < decodedOut.width - 6; x++) {
           final p = decodedOut.getPixel(x, y);
-          if (p.r < 120 || p.g < 120) {
-            foundWatermarkDiff = true;
-            break;
+          if (p.r < minBrightness) minBrightness = p.r;
+          if ((p.r - bg.r).abs() > 6 || (p.g - bg.g).abs() > 6) {
+            foundSubtleWatermark = true;
           }
         }
-        if (foundWatermarkDiff) break;
       }
-      expect(foundWatermarkDiff, isTrue);
+      expect(foundSubtleWatermark, isTrue);
+      expect(minBrightness, greaterThan(140));
     });
 
     test('TC-IMG-002: Accepts raw files up to 10 MB and rejects >10 MB', () {

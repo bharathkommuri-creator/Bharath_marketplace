@@ -11,7 +11,6 @@ import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_guard.dart';
 import '../chats/chat_detail_screen.dart';
-import '../feed/marketplace_feed_screen.dart';
 import '../common/share_ad_modal.dart';
 import '../my_ads/widgets/delete_ad_dialog.dart';
 import '../profile/public_profile_screen.dart';
@@ -523,10 +522,7 @@ class BookingDetailScreen extends StatelessWidget {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
             } else {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
-              );
+              Navigator.pushReplacementNamed(context, '/');
             }
           },
         ),
@@ -536,10 +532,7 @@ class BookingDetailScreen extends StatelessWidget {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
             } else {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
-              );
+              Navigator.pushReplacementNamed(context, '/');
             }
           },
           child: const Padding(
@@ -590,6 +583,7 @@ class BookingDetailScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
+                      settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
                       builder: (_) => EditListingScreen(listing: listing),
                     ),
                   );
@@ -683,6 +677,7 @@ class BookingDetailScreen extends StatelessWidget {
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
+                            settings: RouteSettings(name: '/seller?id=${listing.sellerId}'),
                             builder: (_) => PublicProfileScreen(
                               userId: listing.sellerId,
                               userName: listing.sellerName,
@@ -1228,6 +1223,34 @@ class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
     );
   }
 
+  Future<void> _openPhotoPopup(
+    BuildContext context, {
+    required List<String> photos,
+    required int initialIndex,
+    required String title,
+  }) async {
+    final lastViewed = await showDialog<int>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.92),
+      useSafeArea: false,
+      builder: (_) => _OlxPhotoLightboxDialog(
+        photos: photos,
+        initialIndex: initialIndex,
+        title: title,
+      ),
+    );
+    if (lastViewed != null &&
+        mounted &&
+        lastViewed >= 0 &&
+        lastViewed < photos.length &&
+        lastViewed != _currentIndex) {
+      setState(() => _currentIndex = lastViewed);
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(lastViewed);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final listing = widget.listing;
@@ -1256,16 +1279,27 @@ class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
                 if (mounted) setState(() => _currentIndex = idx);
               },
               itemBuilder: (context, index) {
-                return Image.network(
-                  photos[index],
-                  height: 280,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    height: 280,
-                    color: AppTheme.lightMintBg,
-                    child: const Center(
-                      child: Icon(Icons.hotel, size: 60, color: AppTheme.primaryGreen),
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => _openPhotoPopup(
+                      context,
+                      photos: photos,
+                      initialIndex: index,
+                      title: listing.booking.title,
+                    ),
+                    child: Image.network(
+                      photos[index],
+                      height: 280,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        height: 280,
+                        color: AppTheme.lightMintBg,
+                        child: const Center(
+                          child: Icon(Icons.hotel, size: 60, color: AppTheme.primaryGreen),
+                        ),
+                      ),
                     ),
                   ),
                 );
@@ -1277,18 +1311,20 @@ class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
           Positioned(
             top: 16,
             left: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryGreen,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                '-${listing.discountPercentage}% DISCOUNT',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryGreen,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '-${listing.discountPercentage}% DISCOUNT',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ),
@@ -1299,33 +1335,35 @@ class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
             Positioned(
               top: 16,
               right: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6),
-                  ],
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.verified, color: AppTheme.primaryGreen, size: 16),
-                    SizedBox(width: 4),
-                    Text(
-                      'Provider Verified',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                        color: AppTheme.darkForest,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6),
+                    ],
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.verified, color: AppTheme.primaryGreen, size: 16),
+                      SizedBox(width: 4),
+                      Text(
+                        'Provider Verified',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: AppTheme.darkForest,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
 
-          // Prev / Next Arrows + Dots + Counter when multiple photos exist
+          // Prev / Next Arrows + Dots when multiple photos exist
           if (total > 1) ...[
             if (safeIndex > 0)
               Positioned(
@@ -1381,68 +1419,407 @@ class _ListingPhotoCarouselState extends State<_ListingPhotoCarousel> {
               bottom: 12,
               left: 0,
               right: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.45),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(total, (idx) {
-                      final isActive = idx == safeIndex;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: isActive ? 18 : 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? const Color(0xFF22C55E)
-                              : Colors.white.withOpacity(0.65),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      );
-                    }),
+              child: IgnorePointer(
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.45),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(total, (idx) {
+                        final isActive = idx == safeIndex;
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: isActive ? 18 : 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isActive
+                                ? const Color(0xFF22C55E)
+                                : Colors.white.withOpacity(0.65),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        );
+                      }),
+                    ),
                   ),
                 ),
               ),
             ),
+          ],
 
-            // Photo Count Badge (e.g. "1/5")
-            Positioned(
-              bottom: 12,
-              right: 14,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.65),
-                  borderRadius: BorderRadius.circular(14),
+          // Expandable Photo Count / Zoom Badge (clickable like OLX)
+          Positioned(
+            bottom: 12,
+            right: 14,
+            child: Material(
+              color: Colors.black.withOpacity(0.65),
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _openPhotoPopup(
+                  context,
+                  photos: photos,
+                  initialIndex: safeIndex,
+                  title: listing.booking.title,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.photo_library_outlined,
-                      size: 13,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${safeIndex + 1}/$total',
-                      style: const TextStyle(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        total > 1
+                            ? Icons.photo_library_outlined
+                            : Icons.fullscreen_rounded,
+                        size: 14,
                         color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        total > 1 ? '${safeIndex + 1}/$total' : 'View Photo',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// OLX-style full-screen lightbox popup for viewing, zooming, and browsing
+/// all uploaded listing photos with prev/next arrows and a thumbnail strip.
+class _OlxPhotoLightboxDialog extends StatefulWidget {
+  final List<String> photos;
+  final int initialIndex;
+  final String title;
+
+  const _OlxPhotoLightboxDialog({
+    required this.photos,
+    required this.initialIndex,
+    required this.title,
+  });
+
+  @override
+  State<_OlxPhotoLightboxDialog> createState() =>
+      _OlxPhotoLightboxDialogState();
+}
+
+class _OlxPhotoLightboxDialogState extends State<_OlxPhotoLightboxDialog> {
+  late final PageController _controller;
+  late final FocusNode _focusNode;
+  late int _activeIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    final maxIdx = widget.photos.isEmpty ? 0 : widget.photos.length - 1;
+    _activeIndex = widget.initialIndex.clamp(0, maxIdx);
+    _controller = PageController(initialPage: _activeIndex);
+    _focusNode = FocusNode();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _jumpTo(int index) {
+    if (index < 0 || index >= widget.photos.length) return;
+    _controller.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _close() {
+    Navigator.of(context).pop(_activeIndex);
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      _jumpTo(_activeIndex - 1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+      _jumpTo(_activeIndex + 1);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _close();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.photos.length;
+    final isWide = MediaQuery.of(context).size.width >= 720;
+
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      child: Material(
+        color: Colors.transparent,
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Top Header Bar (Title + Counter + Close X)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '${_activeIndex + 1} / $total',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withOpacity(0.9),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Material(
+                      color: Colors.white.withOpacity(0.16),
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _close,
+                        child: const Tooltip(
+                          message: 'Close',
+                          child: Padding(
+                            padding: EdgeInsets.all(10),
+                            child: Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ],
+
+              // Main Zoomable Photo Stage + Left/Right Arrows
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Tapping empty dark margin outside the image closes popup
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _close,
+                      child: const SizedBox.expand(),
+                    ),
+                    ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        dragDevices: {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.trackpad,
+                        },
+                      ),
+                      child: PageView.builder(
+                        controller: _controller,
+                        itemCount: total,
+                        onPageChanged: (idx) {
+                          if (mounted) setState(() => _activeIndex = idx);
+                        },
+                        itemBuilder: (context, index) {
+                          return Center(
+                            child: GestureDetector(
+                              // Stop backdrop close when tapping directly on image
+                              onTap: () {},
+                              child: InteractiveViewer(
+                                minScale: 1.0,
+                                maxScale: 4.0,
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: isWide ? 72 : 12,
+                                    vertical: 12,
+                                  ),
+                                  child: Image.network(
+                                    widget.photos[index],
+                                    fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 280,
+                                      height: 220,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withOpacity(0.08),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: const Center(
+                                        child: Icon(
+                                          Icons.broken_image_outlined,
+                                          color: Colors.white70,
+                                          size: 52,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    if (total > 1 && _activeIndex > 0)
+                      Positioned(
+                        left: isWide ? 20 : 8,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: Material(
+                            color: Colors.white.withOpacity(0.18),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => _jumpTo(_activeIndex - 1),
+                              child: Padding(
+                                padding: EdgeInsets.all(isWide ? 12 : 8),
+                                child: Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: Colors.white,
+                                  size: isWide ? 30 : 24,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    if (total > 1 && _activeIndex < total - 1)
+                      Positioned(
+                        right: isWide ? 20 : 8,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: Material(
+                            color: Colors.white.withOpacity(0.18),
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => _jumpTo(_activeIndex + 1),
+                              child: Padding(
+                                padding: EdgeInsets.all(isWide ? 12 : 8),
+                                child: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: isWide ? 30 : 24,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // OLX-style Bottom Thumbnail Strip
+              if (total > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(total, (idx) {
+                        final selected = idx == _activeIndex;
+                        return GestureDetector(
+                          onTap: () => _jumpTo(idx),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              margin: const EdgeInsets.symmetric(horizontal: 5),
+                              width: 64,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: selected
+                                      ? const Color(0xFF22C55E)
+                                      : Colors.white.withOpacity(0.28),
+                                  width: selected ? 2.5 : 1,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: Opacity(
+                                  opacity: selected ? 1.0 : 0.55,
+                                  child: Image.network(
+                                    widget.photos[idx],
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      color: Colors.white12,
+                                      child: const Icon(
+                                        Icons.image_outlined,
+                                        color: Colors.white54,
+                                        size: 18,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 16),
+            ],
+          ),
+        ),
       ),
     );
   }

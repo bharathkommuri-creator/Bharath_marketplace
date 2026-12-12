@@ -21,7 +21,10 @@ Future<bool> requireLogin(BuildContext context) async {
   final navigator = Navigator.of(context);
   auth.clearError();
   await navigator.push<void>(
-    MaterialPageRoute(builder: (_) => const AuthScreen(popOnLogin: true)),
+    MaterialPageRoute(
+      settings: const RouteSettings(name: '/login'),
+      builder: (_) => const AuthScreen(popOnLogin: true),
+    ),
   );
   if (auth.isLoggedIn) {
     await marketplace.loadListings();

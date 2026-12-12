@@ -122,6 +122,7 @@ class MyAdsScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
+                      settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
                       builder: (_) => EditListingScreen(listing: listing),
                     ),
                   );
@@ -244,7 +245,10 @@ class MyAdsScreen extends StatelessWidget {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+                          MaterialPageRoute(
+                            settings: const RouteSettings(name: '/create-ad'),
+                            builder: (_) => const CreateListingScreen(),
+                          ),
                         );
                       },
                     ),
@@ -288,7 +292,10 @@ class MyAdsScreen extends StatelessWidget {
                               onPressed: () {
                                 Navigator.push(
                                   context,
-                                  MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+                                  MaterialPageRoute(
+                                    settings: const RouteSettings(name: '/create-ad'),
+                                    builder: (_) => const CreateListingScreen(),
+                                  ),
                                 );
                               },
                               style: ElevatedButton.styleFrom(
@@ -591,6 +598,7 @@ class MyAdsScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
+                        settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
                         builder: (_) => EditListingScreen(listing: listing),
                       ),
                     );

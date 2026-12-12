@@ -6,6 +6,7 @@ import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
 import 'package:resale_marketplace/providers/chat_notification_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
+import 'package:resale_marketplace/providers/navigation_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
 import 'package:resale_marketplace/views/auth/auth_guard.dart';
@@ -259,6 +260,17 @@ void main() {
     );
 
     expect(find.text('1/3'), findsOneWidget);
+
+    // Tapping the photo/counter opens the OLX-style lightbox popup
+    await tester.tap(find.text('1/3'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+
+    // Tapping Close dismisses the lightbox popup cleanly
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 3'), findsNothing);
   });
 
   testWidgets('TC-AUTH-003: AuthScreen shows Password label, Show toggle, clean hints, and no Magic Link button',
@@ -294,6 +306,122 @@ void main() {
     expect(find.text('Name'), findsOneWidget);
     expect(find.text('Enter number'), findsOneWidget);
     expect(find.text('Show'), findsOneWidget);
+  });
+
+  testWidgets('TC-NAV-001: Back navigation from tabs and pushed pages returns to Explore Deals without exiting',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(450, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final navKey = GlobalKey<NavigatorState>();
+    final navProvider = NavigationProvider(navigatorKey: navKey);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: navProvider),
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => TransferProvider()),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: MaterialApp(
+          builder: (context, _) => Navigator(
+            key: navKey,
+            observers: [navProvider.navigatorObserver],
+            onGenerateRoute: (settings) => MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const MainNavigationShell(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // 1. Switch across tabs: Home (0) -> Chats (1) -> My Ads (2)
+    await tester.tap(find.text('Chats'));
+    await tester.pump();
+    expect(navProvider.currentTabIndex, equals(1));
+
+    await tester.tap(find.text('My Ads'));
+    await tester.pump();
+    expect(navProvider.currentTabIndex, equals(2));
+    // Desired browser depth stays 1 (OLX/Flipkart single back step to Home)
+    expect(navProvider.desiredBrowserDepth, equals(1));
+
+    // Back press returns directly to Explore (0) without exiting
+    final handledTabBack = await navProvider.handleSystemPopRoute();
+    await tester.pump();
+    expect(handledTabBack, isTrue);
+    expect(navProvider.currentTabIndex, equals(0));
+    expect(navProvider.desiredBrowserDepth, equals(0));
+
+    // 2. Guest taps Log In -> pushes /login -> Back pops Log In back to Explore
+    await tester.tap(find.text('Log In').last);
+    await tester.pumpAndSettle();
+    expect(find.text('ResaleHub Login Portal'), findsOneWidget);
+    expect(navProvider.pushedPageCount, equals(1));
+    expect(navProvider.currentLocation, equals('/login'));
+
+    final handledLoginBack = await navProvider.handleSystemPopRoute();
+    await tester.pumpAndSettle();
+    expect(handledLoginBack, isTrue);
+    expect(find.text('ResaleHub Login Portal'), findsNothing);
+    expect(navProvider.pushedPageCount, equals(0));
+    expect(navProvider.currentTabIndex, equals(0));
+  });
+
+  testWidgets('TC-NAV-002: Selecting categories adds back history and Back returns to All',
+      (WidgetTester tester) async {
+    final navKey = GlobalKey<NavigatorState>();
+    final navProvider = NavigationProvider(navigatorKey: navKey);
+    final marketplace = MarketplaceProvider();
+    marketplace.onUserCategoryChanged = navProvider.onUserSelectedCategory;
+    navProvider.onSyncCategory = marketplace.syncCategoryFromHistory;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: marketplace,
+        child: MaterialApp(
+          builder: (context, _) => Navigator(
+            key: navKey,
+            observers: [navProvider.navigatorObserver],
+            onGenerateRoute: (settings) => MaterialPageRoute(
+              settings: settings,
+              builder: (_) => const Scaffold(body: CategorySelector()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(marketplace.selectedCategory, equals('All'));
+    expect(navProvider.desiredBrowserDepth, equals(0));
+
+    // User clicks Hotels -> Venues
+    await tester.tap(find.text('Hotels'));
+    await tester.pump();
+    expect(marketplace.selectedCategory, equals('Hotels'));
+    expect(navProvider.desiredBrowserDepth, equals(1));
+    expect(navProvider.currentLocation, equals('/?category=Hotels'));
+
+    await tester.tap(find.text('Venues'));
+    await tester.pump();
+    expect(marketplace.selectedCategory, equals('Venues'));
+    expect(navProvider.desiredBrowserDepth, equals(1));
+    expect(navProvider.currentLocation, equals('/?category=Venues'));
+
+    // Pressing Back resets category directly to All without exiting
+    final handledBack = await navProvider.handleSystemPopRoute();
+    await tester.pump();
+    expect(handledBack, isTrue);
+    expect(marketplace.selectedCategory, equals('All'));
+    expect(navProvider.desiredBrowserDepth, equals(0));
+    expect(navProvider.currentLocation, equals('/'));
   });
 }
 

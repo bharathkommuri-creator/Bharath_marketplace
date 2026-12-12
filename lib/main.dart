@@ -7,10 +7,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'providers/auth_provider.dart';
 import 'providers/chat_notification_provider.dart';
 import 'providers/marketplace_provider.dart';
+import 'providers/navigation_provider.dart';
 import 'providers/transfer_provider.dart';
 import 'services/in_app_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'views/auth/auth_guard.dart';
+import 'views/auth/auth_screen.dart';
 import 'views/navigation/main_navigation_shell.dart';
 import 'views/navigation/page_route_resolvers.dart';
 import 'views/seller/create_listing_screen.dart';
@@ -76,48 +78,159 @@ void main() async {
   );
 }
 
-class ResaleMarketplaceApp extends StatelessWidget {
+class ResaleMarketplaceApp extends StatefulWidget {
   const ResaleMarketplaceApp({super.key});
+
+  @override
+  State<ResaleMarketplaceApp> createState() => _ResaleMarketplaceAppState();
+}
+
+class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
+    with WidgetsBindingObserver {
+  late final NavigationProvider _navigationProvider = NavigationProvider(
+    navigatorKey: InAppNotificationService.navigatorKey,
+  );
+  late final MarketplaceProvider _marketplaceProvider = MarketplaceProvider();
+  late final String _initialRouteName;
+
+  @override
+  void initState() {
+    super.initState();
+    // Connect category selection <-> browser/system Back history.
+    _marketplaceProvider.onUserCategoryChanged =
+        _navigationProvider.onUserSelectedCategory;
+    _navigationProvider.onSyncCategory =
+        _marketplaceProvider.syncCategoryFromHistory;
+
+    // Register BEFORE MaterialApp/WidgetsApp so browser/system back events
+    // are coordinated by NavigationProvider first.
+    WidgetsBinding.instance.addObserver(this);
+
+    final platformDefault =
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+    _initialRouteName =
+        platformDefault.isNotEmpty ? platformDefault : '/';
+
+    final initialUri = Uri.tryParse(_initialRouteName);
+    final seededTab =
+        NavigationProvider.tabForPath(initialUri?.path ?? '/');
+    if (seededTab != null) {
+      _navigationProvider.seedInitialTab(seededTab);
+    }
+    final seededCat = initialUri?.queryParameters['category'];
+    if (seededCat != null && seededCat.isNotEmpty) {
+      _navigationProvider.seedInitialCategory(seededCat);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _navigationProvider.initWebHistory(
+          initialLocation: _initialRouteName,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _marketplaceProvider.onUserCategoryChanged = null;
+    _navigationProvider.onSyncCategory = null;
+    _marketplaceProvider.dispose();
+    _navigationProvider.dispose();
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() {
+    return _navigationProvider.handleSystemPopRoute();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) {
+    return _navigationProvider.handleBrowserRouteInformation(routeInformation);
+  }
+
+  Route<dynamic> _generateRoute(RouteSettings settings) {
+    final uri = Uri.parse(settings.name ?? '/');
+    final path = uri.path;
+    final id = uri.queryParameters['id'] ??
+        (settings.arguments is String ? settings.arguments as String : null);
+
+    Widget page;
+    if (path == '/ad' && id != null && id.isNotEmpty) {
+      page = AdPageResolver(listingId: id);
+    } else if (path == '/chat' && id != null && id.isNotEmpty) {
+      // Chatting needs an account; guests are sent to the login screen.
+      page = AuthGuard(child: ChatPageResolver(listingId: id));
+    } else if (path == '/create-ad') {
+      page = const AuthGuard(child: CreateListingScreen());
+    } else if (path == '/login') {
+      page = const AuthScreen(popOnLogin: true);
+    } else {
+      final tabIdx = NavigationProvider.tabForPath(path);
+      if (tabIdx != null) {
+        _navigationProvider.seedInitialTab(tabIdx);
+      }
+      page = const AuthGate();
+    }
+
+    return MaterialPageRoute(
+      settings: settings,
+      builder: (_) => page,
+    );
+  }
+
+  List<Route<dynamic>> _generateInitialRoutes(
+    NavigatorState navigator,
+    String initialRouteName,
+  ) {
+    final uri = Uri.tryParse(initialRouteName);
+    final path = uri?.path ?? '/';
+    // Keep AuthGate ('/') underneath deep-linked subpages so pressing Back
+    // inside the app always returns to the full navigation shell.
+    if (path == '/ad' ||
+        path == '/chat' ||
+        path == '/create-ad' ||
+        path == '/login') {
+      return <Route<dynamic>>[
+        _generateRoute(const RouteSettings(name: '/')),
+        _generateRoute(RouteSettings(name: initialRouteName)),
+      ];
+    }
+    return <Route<dynamic>>[
+      _generateRoute(RouteSettings(name: initialRouteName)),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
+        ChangeNotifierProvider.value(value: _navigationProvider),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+        ChangeNotifierProvider.value(value: _marketplaceProvider),
         ChangeNotifierProvider(create: (_) => TransferProvider()),
         ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
       ],
-      // V-02 FIX: AuthGate decides whether to show auth screen or the feed.
-      // The home is no longer hardcoded to MarketplaceFeedScreen.
       child: MaterialApp(
         title: 'ResaleHub - Booking Resale Marketplace',
-        navigatorKey: InAppNotificationService.navigatorKey,
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        initialRoute: '/',
-        onGenerateRoute: (settings) {
-          final uri = Uri.parse(settings.name ?? '/');
-          final path = uri.path;
-          final id = uri.queryParameters['id'] ?? (settings.arguments is String ? settings.arguments as String : null);
-
-          Widget page;
-          if (path == '/ad' && id != null && id.isNotEmpty) {
-            page = AdPageResolver(listingId: id);
-          } else if (path == '/chat' && id != null && id.isNotEmpty) {
-            // Chatting needs an account; guests are sent to the login screen.
-            page = AuthGuard(child: ChatPageResolver(listingId: id));
-          } else if (path == '/create-ad') {
-            page = const AuthGuard(child: CreateListingScreen());
-          } else {
-            page = const AuthGate();
-          }
-
-          return MaterialPageRoute(
-            settings: settings,
-            builder: (_) => page,
-          );
-        },
+        // Build Navigator directly so reportsRouteUpdateToEngine stays false
+        // and Flutter Web uses our real multi-entry browser history stack.
+        builder: (context, _) => FocusScope(
+          autofocus: true,
+          child: Navigator(
+            key: InAppNotificationService.navigatorKey,
+            initialRoute: _initialRouteName,
+            onGenerateInitialRoutes: _generateInitialRoutes,
+            onGenerateRoute: _generateRoute,
+            observers: <NavigatorObserver>[
+              _navigationProvider.navigatorObserver,
+            ],
+          ),
+        ),
       ),
     );
   }

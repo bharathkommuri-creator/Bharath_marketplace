@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_notification_provider.dart';
+import '../../providers/navigation_provider.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_guard.dart';
 import '../chats/chats_list_screen.dart';
@@ -18,12 +19,20 @@ class MainNavigationShell extends StatefulWidget {
 }
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
-  int _currentIndex = 0;
+  int _fallbackIndex = 0;
+
+  int _activeIndex(NavigationProvider? nav) =>
+      nav?.currentTabIndex ?? _fallbackIndex;
 
   void _onTabTapped(int index) {
-    setState(() {
-      _currentIndex = index;
-    });
+    final nav = Provider.of<NavigationProvider?>(context, listen: false);
+    if (nav != null) {
+      nav.setTabIndex(index);
+    } else {
+      setState(() {
+        _fallbackIndex = index;
+      });
+    }
   }
 
   /// Posting an ad needs an account: guests get the login screen first.
@@ -32,7 +41,10 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     if (!loggedIn || !mounted) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const CreateListingScreen()),
+      MaterialPageRoute(
+        settings: const RouteSettings(name: '/create-ad'),
+        builder: (_) => const CreateListingScreen(),
+      ),
     );
   }
 
@@ -40,12 +52,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 768;
     final authProvider = context.watch<AuthProvider>();
+    final navProvider = Provider.of<NavigationProvider?>(context);
+    final currentIndex = _activeIndex(navProvider);
     final loggedIn = authProvider.isLoggedIn;
 
     // If the user logs out from the Account tab, return cleanly to Explore.
-    if (!loggedIn && _currentIndex == 3) {
+    if (!loggedIn && currentIndex == 3) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _currentIndex = 0);
+        if (!mounted) return;
+        if (navProvider != null) {
+          navProvider.setTabIndex(0);
+        } else {
+          setState(() => _fallbackIndex = 0);
+        }
       });
     }
 
@@ -82,7 +101,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       appBar: isDesktop ? _buildDesktopNavbar(context, authProvider) : null,
       extendBody: true,
       body: IndexedStack(
-        index: _currentIndex,
+        index: currentIndex,
         children: pages,
       ),
       bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context, loggedIn),
@@ -275,7 +294,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   Widget _buildDesktopNavButton(int index, IconData icon, String label) {
-    final isSelected = _currentIndex == index;
+    final navProvider = Provider.of<NavigationProvider?>(context);
+    final isSelected = _activeIndex(navProvider) == index;
     final int unread = index == 1
         ? context.watch<ChatNotificationProvider>().totalUnread
         : 0;
@@ -437,7 +457,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   }
 
   Widget _buildCapsuleNavItem(int index, IconData activeIcon, IconData inactiveIcon, String label) {
-    final bool isSelected = _currentIndex == index;
+    final navProvider = Provider.of<NavigationProvider?>(context);
+    final bool isSelected = _activeIndex(navProvider) == index;
     final int unread = index == 1
         ? context.watch<ChatNotificationProvider>().totalUnread
         : 0;

@@ -9,7 +9,6 @@ import '../../services/image_processing_service.dart';
 import '../../services/location_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_theme.dart';
-import '../feed/marketplace_feed_screen.dart';
 
 class CreateListingScreen extends StatefulWidget {
   const CreateListingScreen({super.key});
@@ -214,10 +213,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
             } else {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
-              );
+              Navigator.pushReplacementNamed(context, '/');
             }
           },
         ),

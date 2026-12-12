@@ -277,6 +277,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
+        settings: RouteSettings(name: '/chat?id=${listing.id}'),
         builder: (_) => ChatDetailScreen(
           listing: listing!,
           threadId: thread.threadId,

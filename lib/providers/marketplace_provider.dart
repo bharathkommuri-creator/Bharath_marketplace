@@ -249,8 +249,23 @@ class MarketplaceProvider extends ChangeNotifier {
   // FILTER & SEARCH (client-side on cached page)
   // ---------------------------------------------------------------------------
 
+  /// Optional hook notified when the user explicitly selects a category in UI,
+  /// allowing [NavigationProvider] to sync browser/system back history.
+  ValueChanged<String>? onUserCategoryChanged;
+
   void selectCategory(String category) {
+    if (_selectedCategory == category) return;
     _selectedCategory = category;
+    notifyListeners();
+    onUserCategoryChanged?.call(_selectedCategory);
+  }
+
+  /// Updates the active category from browser Back/Forward history without
+  /// re-emitting a new user history push.
+  void syncCategoryFromHistory(String category) {
+    final normalized = categories.contains(category) ? category : 'All';
+    if (_selectedCategory == normalized) return;
+    _selectedCategory = normalized;
     notifyListeners();
   }
 

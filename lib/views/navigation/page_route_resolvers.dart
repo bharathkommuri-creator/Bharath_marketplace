@@ -7,7 +7,6 @@ import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import '../chats/chat_detail_screen.dart';
 import '../detail/booking_detail_screen.dart';
-import '../feed/marketplace_feed_screen.dart';
 
 /// Resolves an ad listing by ID when refreshed or loaded via direct URL (e.g. /#/ad?id=...)
 class AdPageResolver extends StatefulWidget {
@@ -107,10 +106,11 @@ class _AdPageResolverState extends State<AdPageResolver> {
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
                   label: const Text('Return to Marketplace', style: TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
-                    );
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    } else {
+                      Navigator.pushReplacementNamed(context, '/');
+                    }
                   },
                 ),
               ],
@@ -222,10 +222,11 @@ class _ChatPageResolverState extends State<ChatPageResolver> {
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
                   label: const Text('Return to Marketplace', style: TextStyle(fontWeight: FontWeight.bold)),
                   onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(builder: (_) => const MarketplaceFeedScreen()),
-                    );
+                    if (Navigator.canPop(context)) {
+                      Navigator.pop(context);
+                    } else {
+                      Navigator.pushReplacementNamed(context, '/');
+                    }
                   },
                 ),
               ],

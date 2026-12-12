@@ -640,8 +640,8 @@ RH-IMG-011,"Photos, Cover & Watermark",P0,YES,Functional,'ResaleHub' watermark i
 14. Type the Reason for Reselling.
 15. Add photo_small.jpg.
 16. Click 'Publish Resale Ad'.
-17. Open the ad page and look at the main photo at full size.
-18. Look at all four corners of the picture.","The text 'ResaleHub' (semi-transparent, on a small dark rounded label) appears ONLY at the bottom-right corner with a small gap from the edges. Not in any other corner.",,,,,,
+17. Open the ad page and click on the photo to open the full-screen popup viewer.
+18. Look at all four corners of the picture.","A subtle, semi-transparent plain-text 'ResaleHub' watermark (no dark pill box) appears ONLY at the bottom-right corner with a small gap from the edges. Not in any other corner.",,,,,,
 RH-IMG-012,"Photos, Cover & Watermark",P1,NO,Functional,Watermark is readable on a bright photo,Account A (Seller) exists and is logged in (normal window / app).,File: photo_bright.jpg,"1. Web: click the orange '+ Post Free Ad' button. Mobile/Android: tap 'Post Ad' in the bottom bar.
 2. Verify the form 'Post Free Ad' opens with sections '1. Basic Listing Information', '2. Service Provider & Host Details' and '3. Pricing & Savings'.
 3. Select Category 'Hotels'.

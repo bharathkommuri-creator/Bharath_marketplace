@@ -260,12 +260,15 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            const Text(
-              'ResaleHub Login Portal',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 18,
-                color: AppTheme.darkForest,
+            const Flexible(
+              child: Text(
+                'ResaleHub Login Portal',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                  color: AppTheme.darkForest,
+                ),
               ),
             ),
           ],
