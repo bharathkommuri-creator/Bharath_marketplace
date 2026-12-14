@@ -512,5 +512,30 @@ void main() {
         isFalse,
       );
     });
+
+    test('TC-AUTH-005: validateFullName, Profile.copyWith, and ResaleListing.copyWith', () {
+      expect(AuthProvider.validateFullName(''), isNotNull);
+      expect(AuthProvider.validateFullName('A'), isNotNull);
+      expect(AuthProvider.validateFullName('Bharath Kommuri'), isNull);
+
+      final profile = Profile(
+        id: 'u-2',
+        email: 'u2@resalehub.in',
+        fullName: 'Old Name',
+        role: UserRole.buyer,
+        phone: '9876543210',
+      );
+      final updatedProfile = profile.copyWith(
+        fullName: 'New Name',
+        phone: '+91 99887 76655',
+      );
+      expect(updatedProfile.fullName, equals('New Name'));
+      expect(updatedProfile.phone, equals('+91 99887 76655'));
+
+      final listing = MockDataService.getInitialListings().first;
+      final renamedListing = listing.copyWith(sellerName: 'New Name');
+      expect(renamedListing.sellerName, equals('New Name'));
+      expect(renamedListing.id, equals(listing.id));
+    });
   });
 }

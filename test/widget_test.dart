@@ -41,6 +41,22 @@ class _FakeAuthProviderWithAvatar extends AuthProvider {
 
   @override
   Profile? get currentProfile => fakeProfile;
+
+  @override
+  Future<bool> updateProfileDetails({
+    required String fullName,
+    required String phone,
+  }) async {
+    final err = AuthProvider.validateFullName(fullName) ??
+        AuthProvider.validateMobileNumber(phone);
+    if (err != null || fakeProfile == null) return false;
+    fakeProfile = fakeProfile!.copyWith(
+      fullName: fullName.trim(),
+      phone: phone.trim(),
+    );
+    notifyListeners();
+    return true;
+  }
 }
 
 void main() {
@@ -637,16 +653,83 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('profile_avatar_tap_target')), findsOneWidget);
-    expect(find.text('Change Profile Photo'), findsOneWidget);
-    expect(find.text('Remove Photo'), findsOneWidget);
+    expect(find.byKey(const Key('edit_profile_button')), findsOneWidget);
 
-    // Tap directly on the 90x90 profile picture circle
+    // Tap directly on the 64x64 profile picture circle to open photo actions
     await tester.tap(find.byKey(const Key('profile_avatar_tap_target')));
     await tester.pumpAndSettle();
 
     expect(find.text('Profile Photo'), findsOneWidget);
     expect(find.text('Choose from Gallery'), findsOneWidget);
     expect(find.text('Remove Current Photo'), findsOneWidget);
+  });
+
+  testWidgets(
+      'TC-PROFILE-001: Edit Profile toggles inline form, validates required phone/name, and saves updated details',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _FakeAuthProviderWithAvatar(
+      Profile(
+        id: 'u-edit',
+        email: 'user@resalehub.in',
+        fullName: 'Bharath',
+        role: UserRole.buyer,
+        phone: '9876543210',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: ProfileAccountScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('edit_profile_button')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('edit_profile_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('edit_profile_name_field')), findsOneWidget);
+    expect(find.byKey(const Key('edit_profile_phone_field')), findsOneWidget);
+
+    // Invalid phone should fail inline validation and keep edit mode open
+    await tester.enterText(
+      find.byKey(const Key('edit_profile_phone_field')),
+      '123',
+    );
+    await tester.tap(find.byKey(const Key('save_edit_profile_button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Please enter a valid mobile number (7–15 digits).'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('edit_profile_name_field')), findsOneWidget);
+
+    // Valid name and phone should save and close inline edit mode
+    await tester.enterText(
+      find.byKey(const Key('edit_profile_name_field')),
+      'Bharath Kommuri',
+    );
+    await tester.enterText(
+      find.byKey(const Key('edit_profile_phone_field')),
+      '+91 98765 43210',
+    );
+    await tester.tap(find.byKey(const Key('save_edit_profile_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('edit_profile_name_field')), findsNothing);
+    expect(find.text('Bharath Kommuri'), findsOneWidget);
+    expect(find.text('+91 98765 43210'), findsOneWidget);
+    expect(find.text('Profile updated successfully!'), findsOneWidget);
   });
 }
 

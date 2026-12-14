@@ -1109,7 +1109,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Detailed Description & Inclusions', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Description', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _descriptionController,
@@ -1122,6 +1122,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Description is required' : null,
         ),
       ],
     );

@@ -32,6 +32,23 @@ class ResaleListing {
     required this.createdAt,
   });
 
+  ResaleListing copyWith({String? sellerName}) {
+    return ResaleListing(
+      id: id,
+      booking: booking,
+      sellerId: sellerId,
+      sellerName: sellerName ?? this.sellerName,
+      resalePrice: resalePrice,
+      discountPercentage: discountPercentage,
+      cancellationReason: cancellationReason,
+      status: status,
+      currentBuyerId: currentBuyerId,
+      currentBuyerName: currentBuyerName,
+      transferStep: transferStep,
+      createdAt: createdAt,
+    );
+  }
+
   double get depositLost => booking.depositPaid;
   double get buyerSavings => booking.originalPrice - resalePrice;
 

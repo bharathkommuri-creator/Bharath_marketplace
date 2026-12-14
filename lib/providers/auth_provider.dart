@@ -10,6 +10,7 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoggedIn = false;
   bool _isLoading = false;
   bool _isUploadingAvatar = false;
+  bool _isSavingProfile = false;
   bool _isPasswordRecovery = false;
   String? _lastError;
   StreamSubscription<AuthState>? _authSub;
@@ -19,6 +20,7 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoggedIn => _isLoggedIn;
   bool get isLoading => _isLoading;
   bool get isUploadingAvatar => _isUploadingAvatar;
+  bool get isSavingProfile => _isSavingProfile;
   bool get isPasswordRecovery => _isPasswordRecovery;
   String? get lastError => _lastError;
 
@@ -540,6 +542,64 @@ class AuthProvider extends ChangeNotifier {
       return false;
     } finally {
       _isUploadingAvatar = false;
+      notifyListeners();
+    }
+  }
+
+  static String? validateFullName(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Please enter your full name.';
+    if (trimmed.length < 2) return 'Full name must be at least 2 characters.';
+    if (trimmed.length > 80) return 'Full name must be 80 characters or fewer.';
+    return null;
+  }
+
+  /// Saves the user's full name and mobile number to `profiles`.
+  Future<bool> updateProfileDetails({
+    required String fullName,
+    required String phone,
+  }) async {
+    final profile = _currentProfile;
+    if (profile == null) {
+      _lastError = 'Please sign in before editing your profile.';
+      notifyListeners();
+      return false;
+    }
+
+    final cleanName = fullName.trim();
+    final cleanPhone = phone.trim();
+    final err = validateFullName(cleanName) ?? validateMobileNumber(cleanPhone);
+    if (err != null) {
+      _lastError = err;
+      notifyListeners();
+      return false;
+    }
+
+    _isSavingProfile = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'full_name': cleanName, 'phone': cleanPhone})
+          .eq('id', profile.id);
+
+      try {
+        await Supabase.instance.client.auth.updateUser(
+          UserAttributes(data: {'full_name': cleanName, 'phone': cleanPhone}),
+        );
+      } catch (_) {}
+
+      _currentProfile =
+          profile.copyWith(fullName: cleanName, phone: cleanPhone);
+      return true;
+    } catch (e) {
+      debugPrint('[AuthProvider] updateProfileDetails error: $e');
+      _lastError = 'Unable to save profile changes right now. Please try again.';
+      return false;
+    } finally {
+      _isSavingProfile = false;
       notifyListeners();
     }
   }

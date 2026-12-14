@@ -311,6 +311,21 @@ class MarketplaceProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates cached listings after a seller renames their profile.
+  void syncSellerName(String sellerId, String newSellerName) {
+    final name = newSellerName.trim();
+    if (sellerId.isEmpty || name.isEmpty) return;
+    var changed = false;
+    _listings = _listings.map((l) {
+      if (l.sellerId == sellerId && l.sellerName != name) {
+        changed = true;
+        return l.copyWith(sellerName: name);
+      }
+      return l;
+    }).toList();
+    if (changed) notifyListeners();
+  }
+
   void setSearchQuery(String query) {
     _searchQuery = query.toLowerCase();
     notifyListeners();

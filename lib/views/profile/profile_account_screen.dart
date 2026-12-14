@@ -21,6 +21,62 @@ class ProfileAccountScreen extends StatefulWidget {
 enum _AvatarMenuAction { camera, gallery, remove }
 
 class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
+  final _editFormKey = GlobalKey<FormState>();
+  final _fullNameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  bool _isEditingProfile = false;
+
+  @override
+  void dispose() {
+    _fullNameController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  void _startEditingProfile(Profile? profile) {
+    _fullNameController.text = profile?.fullName ?? '';
+    _phoneController.text = profile?.phone ?? '';
+    setState(() => _isEditingProfile = true);
+  }
+
+  void _cancelEditingProfile() {
+    setState(() => _isEditingProfile = false);
+  }
+
+  Future<void> _saveProfileEdits(BuildContext context) async {
+    if (!_editFormKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    final ok = await auth.updateProfileDetails(
+      fullName: _fullNameController.text,
+      phone: _phoneController.text,
+    );
+    if (!context.mounted) return;
+    if (ok) {
+      final updated = auth.currentProfile;
+      if (updated != null) {
+        context
+            .read<MarketplaceProvider>()
+            .syncSellerName(updated.id, updated.fullName);
+      }
+      setState(() => _isEditingProfile = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile updated successfully!'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.lastError ?? 'Unable to update profile.'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   Future<void> _pickAndUploadFromSource(
     BuildContext context,
     ImageSource source,
@@ -462,6 +518,18 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
             ? AppTheme.primaryGreen
             : const Color(0xFF7C3AED);
 
+    final isDesktop = MediaQuery.of(context).size.width >= 768;
+
+    final profileCard = _buildProfileCard(
+      context,
+      auth: auth,
+      profile: profile,
+      roleColor: roleColor,
+      memberSince: memberSince,
+    );
+    final guidesCard = _buildGuidesCard(context);
+    final authActions = _buildAuthActions(context, auth);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
@@ -476,347 +544,601 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Profile Card with Avatar Upload
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [roleColor.withOpacity(0.08), Colors.white],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: roleColor.withOpacity(0.2)),
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 14, offset: const Offset(0, 4))],
-              ),
-              child: Column(
-                children: [
-                  // Entire Avatar Circle + Camera Badge is clickable
-                  MouseRegion(
-                    cursor: auth.isUploadingAvatar
-                        ? SystemMouseCursors.basic
-                        : SystemMouseCursors.click,
-                    child: GestureDetector(
-                      key: const Key('profile_avatar_tap_target'),
-                      onTap: auth.isUploadingAvatar
-                          ? null
-                          : () => _handleAvatarTap(context),
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          Container(
-                            width: 90,
-                            height: 90,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: roleColor.withOpacity(0.4),
-                                width: 3,
-                              ),
+        padding: EdgeInsets.fromLTRB(
+          isDesktop ? 24 : 14,
+          isDesktop ? 22 : 12,
+          isDesktop ? 24 : 14,
+          isDesktop ? 28 : 96,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: isDesktop
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: Column(
+                          children: [
+                            profileCard,
+                            const SizedBox(height: 16),
+                            _NotificationSettingsCard(),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        flex: 10,
+                        child: Column(
+                          children: [
+                            guidesCard,
+                            const SizedBox(height: 16),
+                            authActions,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      profileCard,
+                      const SizedBox(height: 12),
+                      guidesCard,
+                      const SizedBox(height: 12),
+                      _NotificationSettingsCard(),
+                      const SizedBox(height: 14),
+                      authActions,
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileCard(
+    BuildContext context, {
+    required AuthProvider auth,
+    required Profile? profile,
+    required Color roleColor,
+    required DateTime? memberSince,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [roleColor.withOpacity(0.08), Colors.white],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: roleColor.withOpacity(0.22)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: _isEditingProfile
+          ? _buildInlineEditForm(context, auth, profile, roleColor)
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Compact 64x64 clickable avatar with camera badge
+                MouseRegion(
+                  cursor: auth.isUploadingAvatar
+                      ? SystemMouseCursors.basic
+                      : SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: const Key('profile_avatar_tap_target'),
+                    onTap: auth.isUploadingAvatar
+                        ? null
+                        : () => _handleAvatarTap(context),
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: roleColor.withOpacity(0.45),
+                              width: 2.5,
                             ),
-                            child: ClipOval(
-                              child: auth.isUploadingAvatar
-                                  ? Container(
-                                      color: AppTheme.lightMintBg,
-                                      child: const Center(
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AppTheme.primaryGreen,
-                                        ),
+                          ),
+                          child: ClipOval(
+                            child: auth.isUploadingAvatar
+                                ? Container(
+                                    color: AppTheme.lightMintBg,
+                                    child: const Center(
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppTheme.primaryGreen,
                                       ),
-                                    )
-                                  : (profile?.avatarUrl != null &&
-                                          profile!.avatarUrl!.isNotEmpty
-                                      ? Image.network(
-                                          profile.avatarUrl!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              _buildInitialsAvatar(
-                                            profile.fullName,
-                                            roleColor,
-                                          ),
-                                        )
-                                      : _buildInitialsAvatar(
-                                          profile?.fullName ?? 'U',
+                                    ),
+                                  )
+                                : (profile?.avatarUrl != null &&
+                                        profile!.avatarUrl!.isNotEmpty
+                                    ? Image.network(
+                                        profile.avatarUrl!,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            _buildInitialsAvatar(
+                                          profile.fullName,
                                           roleColor,
-                                        )),
-                            ),
+                                        ),
+                                      )
+                                    : _buildInitialsAvatar(
+                                        profile?.fullName ?? 'U',
+                                        roleColor,
+                                      )),
                           ),
-                          Container(
-                            padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryGreen,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.15),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.camera_alt_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  Text(
-                    profile?.fullName ?? 'Demo User',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.textDark, letterSpacing: -0.3),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    profile?.email ?? 'user@resalehub.com',
-                    style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                  ),
-                  if (profile?.phone != null && profile!.phone!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      profile.phone!,
-                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-
-                  // Role Badge
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: roleColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: roleColor.withOpacity(0.3)),
-                    ),
-                    child: Text(
-                      'Role: ${auth.currentRole.nameString}',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: roleColor),
-                    ),
-                  ),
-
-                  // Member Since info
-                  if (memberSince != null) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFDE68A)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.event_available_rounded, color: Color(0xFFD97706), size: 16),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Member Since', style: TextStyle(fontSize: 10, color: Color(0xFFB45309), fontWeight: FontWeight.w500)),
-                              Text(
-                                DateFormat('MMMM yyyy').format(memberSince),
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primaryGreen,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.15),
+                                blurRadius: 4,
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 12),
-
-                  // Add / Change / Remove Photo action buttons
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      TextButton.icon(
-                        icon: const Icon(Icons.photo_camera_outlined, size: 16),
-                        label: Text(
-                          auth.isUploadingAvatar
-                              ? 'Processing...'
-                              : (profile?.avatarUrl != null &&
-                                      profile!.avatarUrl!.trim().isNotEmpty
-                                  ? 'Change Profile Photo'
-                                  : 'Add Profile Photo'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.primaryGreen,
-                        ),
-                        onPressed: auth.isUploadingAvatar
-                            ? null
-                            : () => _handleAvatarTap(context),
-                      ),
-                      if (profile?.avatarUrl != null &&
-                          profile!.avatarUrl!.trim().isNotEmpty)
-                        TextButton.icon(
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            size: 16,
-                            color: Colors.red.shade700,
+                          child: const Icon(
+                            Icons.camera_alt_rounded,
+                            size: 11,
+                            color: Colors.white,
                           ),
-                          label: Text(
-                            'Remove Photo',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: Colors.red.shade700,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              profile?.fullName ?? 'Demo User',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.textDark,
+                                letterSpacing: -0.3,
+                              ),
                             ),
                           ),
-                          onPressed: auth.isUploadingAvatar
-                              ? null
-                              : () => _removeAvatar(context),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            key: const Key('edit_profile_button'),
+                            onPressed: auth.isSavingProfile
+                                ? null
+                                : () => _startEditingProfile(profile),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.primaryGreen,
+                              side: BorderSide(
+                                color: AppTheme.primaryGreen.withOpacity(0.45),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: const Icon(Icons.edit_outlined, size: 14),
+                            label: const Text(
+                              'Edit Profile',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        profile?.email ?? 'user@resalehub.com',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textMuted,
                         ),
+                      ),
+                      if (profile?.phone != null &&
+                          profile!.phone!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.phone_outlined,
+                              size: 12.5,
+                              color: AppTheme.textMuted,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                profile.phone!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: roleColor.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: roleColor.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Text(
+                              'Role: ${auth.currentRole.nameString}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: roleColor,
+                              ),
+                            ),
+                          ),
+                          if (memberSince != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: const Color(0xFFFDE68A),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.event_available_rounded,
+                                    color: Color(0xFFD97706),
+                                    size: 12,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Since ${DateFormat('MMM yyyy').format(memberSince)}',
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF92400E),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildInlineEditForm(
+    BuildContext context,
+    AuthProvider auth,
+    Profile? profile,
+    Color roleColor,
+  ) {
+    return Form(
+      key: _editFormKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.edit_note_rounded,
+                color: AppTheme.primaryGreen,
+                size: 20,
+              ),
+              const SizedBox(width: 6),
+              const Text(
+                'Edit Profile',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textDark,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  profile?.email ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const Key('edit_profile_name_field'),
+            controller: _fullNameController,
+            enabled: !auth.isSavingProfile,
+            textCapitalization: TextCapitalization.words,
+            maxLength: 80,
+            decoration: InputDecoration(
+              labelText: 'Full Name',
+              hintText: 'Enter your full name',
+              counterText: '',
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(
+                Icons.person_outline_rounded,
+                color: AppTheme.primaryGreen,
+                size: 19,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
-            const SizedBox(height: 24),
-
-            // Account Settings card
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+            validator: (v) => AuthProvider.validateFullName(v ?? ''),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: const Key('edit_profile_phone_field'),
+            controller: _phoneController,
+            enabled: !auth.isSavingProfile,
+            keyboardType: TextInputType.phone,
+            maxLength: 20,
+            decoration: InputDecoration(
+              labelText: 'Mobile Number',
+              hintText: '+91 98765 43210',
+              counterText: '',
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(
+                Icons.phone_android_rounded,
+                color: AppTheme.primaryGreen,
+                size: 19,
               ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                  _buildSettingsTile(
-                    icon: Icons.shield_outlined,
-                    title: 'Direct Handover & Safety Guide',
-                    subtitle:
-                        'ResaleHub does not hold payments — confirm transfers directly with the host before paying.',
-                    onTap: () => _showAccountInfoDialog(
-                      context,
-                      icon: Icons.shield_outlined,
-                      title: 'Direct Handover & Safety Guide',
-                      body:
-                          'ResaleHub is a non-custodial peer-to-peer connection platform. We do not collect, hold, or escrow funds between buyers and sellers.\n\n'
-                          'Before sending any payment to a seller:\n'
-                          '1. Call or visit the official hotel, venue, or service provider desk directly.\n'
-                          '2. Confirm the booking reference, event dates, and guest name-transfer policy.\n'
-                          '3. Settle payment only after the host confirms the reservation can be reassigned to your name.\n'
-                          '4. Use "Report Listing" on any ad page if a listing looks suspicious.',
-                      secondaryLabel: 'Privacy Policy',
-                      secondaryTarget: '/privacy.html',
-                      actionLabel: 'Terms of Use',
-                      actionTarget: '/terms.html',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            validator: (v) => AuthProvider.validateMobileNumber(v ?? ''),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  key: const Key('cancel_edit_profile_button'),
+                  onPressed: auth.isSavingProfile ? null : _cancelEditingProfile,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.textMuted,
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  const Divider(height: 1, indent: 56),
-                  _buildSettingsTile(
-                    icon: Icons.verified_outlined,
-                    title: 'Service Provider Verification',
-                    subtitle:
-                        'How to verify booking details directly with hotels, venues & vendors.',
-                    onTap: () => _showAccountInfoDialog(
-                      context,
-                      icon: Icons.verified_outlined,
-                      title: 'Service Provider Verification',
-                      body:
-                          'Every listing includes the host property or vendor name and contact number for logged-in members.\n\n'
-                          '• Cross-check the host phone number against the venue\'s official website or Google Maps listing.\n'
-                          '• Ask the front desk or vendor manager whether guest reassignment carries any fee or deadline.\n'
-                          '• Obtain written confirmation (email or official receipt) from the host once your name is updated on the reservation.',
-                      actionLabel: 'Terms of Use',
-                      actionTarget: '/terms.html',
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  key: const Key('save_edit_profile_button'),
+                  onPressed: auth.isSavingProfile
+                      ? null
+                      : () => _saveProfileEdits(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
-                  const Divider(height: 1, indent: 56),
-                  _buildSettingsTile(
-                    icon: Icons.help_outline_rounded,
-                    title: 'Help & Support',
-                    subtitle:
-                        'FAQs, safety assistance & direct email support.',
-                    onTap: () => _showAccountInfoDialog(
-                      context,
-                      icon: Icons.help_outline_rounded,
-                      title: 'Help & Support',
-                      body:
-                          'Need help with an account issue, suspicious listing, or general question?\n\n'
-                          '• Support Email: support@resalehub.in\n'
-                          '• Website: https://resalehub.in\n'
-                          '• Report Listings: Open any listing and tap "Report Listing" to flag fake or misleading ads.\n'
-                          '• Delete Account: Use the "Delete Account" button at the bottom of My Account at any time.',
-                      secondaryLabel: 'Privacy Policy',
-                      secondaryTarget: '/privacy.html',
-                      actionLabel: 'Email Support',
-                      actionTarget:
-                          'mailto:support@resalehub.in?subject=ResaleHub%20Support%20Request',
-                    ),
+                  icon: auth.isSavingProfile
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_rounded, size: 16),
+                  label: Text(
+                    auth.isSavingProfile ? 'Saving...' : 'Save Changes',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
-                ],
-              ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGuidesCard(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            _buildSettingsTile(
+              icon: Icons.shield_outlined,
+              title: 'Direct Handover & Safety Guide',
+              subtitle:
+                  'ResaleHub does not hold payments — confirm transfers directly with the host before paying.',
+              onTap: () => _showAccountInfoDialog(
+                context,
+                icon: Icons.shield_outlined,
+                title: 'Direct Handover & Safety Guide',
+                body:
+                    'ResaleHub is a non-custodial peer-to-peer connection platform. We do not collect, hold, or escrow funds between buyers and sellers.\n\n'
+                    'Before sending any payment to a seller:\n'
+                    '1. Call or visit the official hotel, venue, or service provider desk directly.\n'
+                    '2. Confirm the booking reference, event dates, and guest name-transfer policy.\n'
+                    '3. Settle payment only after the host confirms the reservation can be reassigned to your name.\n'
+                    '4. Use "Report Listing" on any ad page if a listing looks suspicious.',
+                secondaryLabel: 'Privacy Policy',
+                secondaryTarget: '/privacy.html',
+                actionLabel: 'Terms of Use',
+                actionTarget: '/terms.html',
               ),
             ),
-            const SizedBox(height: 20),
-
-            // ── Notification Settings Card ──────────────────────────────────────
-            _NotificationSettingsCard(),
-            const SizedBox(height: 28),
-
-            // Sign Out Button
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red.shade50,
-                  foregroundColor: Colors.red.shade700,
-                  elevation: 0,
-                  side: BorderSide(color: Colors.red.shade200),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.logout_rounded, size: 18),
-                label: const Text('Sign Out', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                onPressed: () => auth.logout(),
+            const Divider(height: 1, indent: 56),
+            _buildSettingsTile(
+              icon: Icons.verified_outlined,
+              title: 'Service Provider Verification',
+              subtitle:
+                  'How to verify booking details directly with hotels, venues & vendors.',
+              onTap: () => _showAccountInfoDialog(
+                context,
+                icon: Icons.verified_outlined,
+                title: 'Service Provider Verification',
+                body:
+                    'Every listing includes the host property or vendor name and contact number for logged-in members.\n\n'
+                    '• Cross-check the host phone number against the venue\'s official website or Google Maps listing.\n'
+                    '• Ask the front desk or vendor manager whether guest reassignment carries any fee or deadline.\n'
+                    '• Obtain written confirmation (email or official receipt) from the host once your name is updated on the reservation.',
+                actionLabel: 'Terms of Use',
+                actionTarget: '/terms.html',
               ),
             ),
-            const SizedBox(height: 12),
-
-            // Permanently Delete Account Button (App Store & Google Play requirement)
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red.shade800,
-                  side: BorderSide(color: Colors.red.shade300),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.delete_forever_outlined, size: 18),
-                label: const Text(
-                  'Delete Account',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                ),
-                onPressed: auth.isLoading
-                    ? null
-                    : () => _showDeleteAccountDialog(context),
+            const Divider(height: 1, indent: 56),
+            _buildSettingsTile(
+              icon: Icons.help_outline_rounded,
+              title: 'Help & Support',
+              subtitle: 'FAQs, safety assistance & direct email support.',
+              onTap: () => _showAccountInfoDialog(
+                context,
+                icon: Icons.help_outline_rounded,
+                title: 'Help & Support',
+                body:
+                    'Need help with an account issue, suspicious listing, or general question?\n\n'
+                    '• Support Email: support@resalehub.in\n'
+                    '• Website: https://resalehub.in\n'
+                    '• Report Listings: Open any listing and tap "Report Listing" to flag fake or misleading ads.\n'
+                    '• Delete Account: Use the "Delete Account" button on My Account at any time.',
+                secondaryLabel: 'Privacy Policy',
+                secondaryTarget: '/privacy.html',
+                actionLabel: 'Email Support',
+                actionTarget:
+                    'mailto:support@resalehub.in?subject=ResaleHub%20Support%20Request',
               ),
             ),
-            const SizedBox(height: 20),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAuthActions(BuildContext context, AuthProvider auth) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade50,
+                foregroundColor: Colors.red.shade700,
+                elevation: 0,
+                side: BorderSide(color: Colors.red.shade200),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.logout_rounded, size: 17),
+              label: const Text(
+                'Sign Out',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+              ),
+              onPressed: () => auth.logout(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SizedBox(
+            height: 44,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red.shade800,
+                side: BorderSide(color: Colors.red.shade300),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.delete_forever_outlined, size: 17),
+              label: const Text(
+                'Delete Account',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+              onPressed: auth.isLoading
+                  ? null
+                  : () => _showDeleteAccountDialog(context),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -826,7 +1148,7 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
       alignment: Alignment.center,
       child: Text(
         name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
-        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: color),
+        style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: color),
       ),
     );
   }

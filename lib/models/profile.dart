@@ -73,6 +73,7 @@ class Profile {
   }
 
   Profile copyWith({
+    String? fullName,
     String? avatarUrl,
     bool clearAvatar = false,
     String? phone,
@@ -80,7 +81,7 @@ class Profile {
     return Profile(
       id: id,
       email: email,
-      fullName: fullName,
+      fullName: fullName ?? this.fullName,
       role: role,
       phone: phone ?? this.phone,
       businessName: businessName,
