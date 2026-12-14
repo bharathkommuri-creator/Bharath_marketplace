@@ -208,56 +208,74 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
 
-          // Section Header: Location-based Recommendations (OLX style)
+          // Section Header: Location-based Recommendations & Category Sort By
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Icon(
-                          isAll ? Icons.recommend_rounded : Icons.location_on_rounded,
-                          color: isAll ? AppTheme.primaryGreen : const Color(0xFF3B82F6),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            isAll
-                                ? 'Fresh Recommendations Across India'
-                                : 'Recommended in ${userLoc.displayName}',
-                            style: const TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.textDark,
-                              letterSpacing: -0.3,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Icon(
+                              isAll ? Icons.recommend_rounded : Icons.location_on_rounded,
+                              color: isAll ? AppTheme.primaryGreen : const Color(0xFF3B82F6),
+                              size: 20,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                isAll
+                                    ? (marketplace.selectedCategory == 'All'
+                                        ? 'Fresh Recommendations Across India'
+                                        : '${marketplace.selectedCategory} Across India')
+                                    : (marketplace.selectedCategory == 'All'
+                                        ? 'Recommended in ${userLoc.displayName}'
+                                        : '${marketplace.selectedCategory} in ${userLoc.displayName}'),
+                                style: const TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.textDark,
+                                  letterSpacing: -0.3,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (isDesktop && marketplace.selectedCategory != 'All') ...[
+                        _buildSortByDropdown(marketplace),
+                        const SizedBox(width: 10),
+                      ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppTheme.lightMintBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                        ),
+                        child: Text(
+                          '${filteredListings.length} Deals',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primaryGreen,
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppTheme.lightMintBg,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                    ),
-                    child: Text(
-                      '${filteredListings.length} Deals',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryGreen,
                       ),
-                    ),
+                    ],
                   ),
+                  if (!isDesktop && marketplace.selectedCategory != 'All') ...[
+                    const SizedBox(height: 10),
+                    _buildSortByDropdown(marketplace),
+                  ],
                 ],
               ),
             ),
@@ -385,6 +403,72 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSortByDropdown(MarketplaceProvider marketplace) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFCBD5E1)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.sort_rounded, size: 16, color: AppTheme.primaryGreen),
+          const SizedBox(width: 6),
+          const Text(
+            'Sort by:',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textMuted,
+            ),
+          ),
+          const SizedBox(width: 4),
+          DropdownButtonHideUnderline(
+            child: DropdownButton<ListingSortOption>(
+              key: const Key('category_sort_dropdown'),
+              value: marketplace.sortOption,
+              isDense: true,
+              borderRadius: BorderRadius.circular(12),
+              dropdownColor: Colors.white,
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: AppTheme.darkForest,
+              ),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textDark,
+              ),
+              items: ListingSortOption.values
+                  .map(
+                    (option) => DropdownMenuItem<ListingSortOption>(
+                      value: option,
+                      child: Text(option.label),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (selected) {
+                if (selected != null) {
+                  marketplace.setSortOption(selected);
+                }
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

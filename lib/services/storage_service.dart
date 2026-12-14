@@ -15,6 +15,19 @@ class StorageService {
   static const _bucket = _listingBucket;
   static const _uuid = Uuid();
 
+  static String _mimeTypeForExt(String safeExt) {
+    switch (safeExt) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'jpg':
+      case 'jpeg':
+      default:
+        return 'image/jpeg';
+    }
+  }
+
   /// Uploads image bytes to Supabase Storage (Cross-Platform: Web, Mobile, Desktop).
   ///
   /// Files are stored as `{userId}/{uuid}.jpg` for ownership isolation.
@@ -39,7 +52,7 @@ class StorageService {
       storagePath,
       bytes,
       fileOptions: FileOptions(
-        contentType: 'image/$safeExt',
+        contentType: _mimeTypeForExt(safeExt),
         upsert: false,
       ),
     );
@@ -50,7 +63,8 @@ class StorageService {
   }
 
   /// Uploads a user profile picture to the `avatar-images` bucket.
-  /// Overwrites any existing avatar for the same [userId] (upsert).
+  /// Overwrites any existing avatar for the same [userId] (upsert) and removes
+  /// stale sibling extensions so each user keeps only one tiny file in Storage.
   static Future<String> uploadAvatarBytes({
     required Uint8List bytes,
     required String extension,
@@ -60,8 +74,8 @@ class StorageService {
     final allowedExts = {'jpg', 'jpeg', 'png', 'webp'};
     final safeExt = allowedExts.contains(ext) ? ext : 'jpg';
 
-    if (bytes.lengthInBytes > 5 * 1024 * 1024) {
-      throw ArgumentError('Profile picture must be smaller than 5MB.');
+    if (bytes.lengthInBytes > 1024 * 1024) {
+      throw ArgumentError('Compressed profile picture must be smaller than 1MB.');
     }
 
     // Use a deterministic path so we overwrite the previous avatar
@@ -71,15 +85,26 @@ class StorageService {
       storagePath,
       bytes,
       fileOptions: FileOptions(
-        contentType: 'image/$safeExt',
+        contentType: _mimeTypeForExt(safeExt),
         upsert: true,
       ),
     );
 
+    // Clean up any older avatar files with different extensions (best-effort)
+    final staleSiblings = <String>{
+      '$userId/avatar.jpg',
+      '$userId/avatar.jpeg',
+      '$userId/avatar.png',
+      '$userId/avatar.webp',
+    }..remove(storagePath);
+    try {
+      await _storage.from(_avatarBucket).remove(staleSiblings.toList());
+    } catch (_) {}
+
     // Append a cache-busting timestamp to ensure the new image is loaded fresh
     final publicUrl = _storage.from(_avatarBucket).getPublicUrl(storagePath);
     final bustedUrl = '$publicUrl?t=${DateTime.now().millisecondsSinceEpoch}';
-    debugPrint('[StorageService] Uploaded avatar: $bustedUrl');
+    debugPrint('[StorageService] Uploaded avatar (${bytes.lengthInBytes} B): $bustedUrl');
     return bustedUrl;
   }
 

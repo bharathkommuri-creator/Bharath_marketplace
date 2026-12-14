@@ -15,6 +15,7 @@ import '../common/share_ad_modal.dart';
 import '../my_ads/widgets/delete_ad_dialog.dart';
 import '../profile/public_profile_screen.dart';
 import '../seller/edit_listing_screen.dart';
+import 'widgets/report_ad_dialog.dart';
 
 class BookingDetailScreen extends StatelessWidget {
   final ResaleListing listing;
@@ -40,6 +41,34 @@ class BookingDetailScreen extends StatelessWidget {
       );
       Navigator.pop(context);
     }
+  }
+
+  Future<void> _handleReportListing(
+    BuildContext context,
+    ResaleListing activeListing,
+  ) async {
+    final loggedIn = await requireLogin(context);
+    if (!loggedIn || !context.mounted) return;
+
+    final profile =
+        Provider.of<AuthProvider>(context, listen: false).currentProfile;
+    if (profile == null) return;
+
+    if (profile.id == activeListing.sellerId) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You cannot report your own listing.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    await ReportAdDialog.show(
+      context,
+      listing: activeListing,
+      reporterId: profile.id,
+    );
   }
 
   Future<void> _openGoogleMaps(BuildContext context, ResaleListing listing) async {
@@ -498,7 +527,7 @@ class BookingDetailScreen extends StatelessWidget {
       orElse: () => this.listing,
     );
     final listing = liveListing;
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+    final currency = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
     final isOwner = authProvider.currentProfile != null && authProvider.currentProfile!.id == listing.sellerId;
     // Guests can read the ad (photo, price, location, description) but seller,
     // host details and contact options require a login.
@@ -565,6 +594,23 @@ class BookingDetailScreen extends StatelessWidget {
               onPressed: () => ShareAdModal.show(context, listing: listing),
             ),
           ),
+          if (!isOwner)
+            Padding(
+              padding: const EdgeInsets.only(right: 12.0),
+              child: IconButton(
+                tooltip: 'Report Listing',
+                icon: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Icon(Icons.flag_outlined, color: Colors.red.shade700, size: 18),
+                ),
+                onPressed: () => _handleReportListing(context, listing),
+              ),
+            ),
           if (isOwner) ...[
             Padding(
               padding: const EdgeInsets.only(right: 8.0),
@@ -839,6 +885,24 @@ class BookingDetailScreen extends StatelessWidget {
                           onPressed: () => ShareAdModal.show(context, listing: listing),
                         ),
                       ),
+                      if (!isOwner) ...[
+                        const SizedBox(height: 12),
+                        Center(
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.red.shade700,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            icon: Icon(Icons.flag_outlined, size: 17, color: Colors.red.shade700),
+                            label: const Text(
+                              'Report Listing',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                            ),
+                            onPressed: () => _handleReportListing(context, listing),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 40),
                     ],
                   ),

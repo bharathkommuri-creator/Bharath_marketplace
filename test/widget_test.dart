@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:resale_marketplace/models/booking.dart';
+import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
 import 'package:resale_marketplace/providers/chat_notification_provider.dart';
@@ -12,11 +13,35 @@ import 'package:resale_marketplace/services/mock_data_service.dart';
 import 'package:resale_marketplace/views/auth/auth_guard.dart';
 import 'package:resale_marketplace/views/auth/auth_screen.dart';
 import 'package:resale_marketplace/views/detail/booking_detail_screen.dart';
+import 'package:resale_marketplace/views/detail/widgets/report_ad_dialog.dart';
 import 'package:resale_marketplace/views/detail/widgets/tri_party_status_stepper.dart';
+import 'package:resale_marketplace/views/feed/marketplace_feed_screen.dart';
 import 'package:resale_marketplace/views/feed/widgets/category_selector.dart';
 import 'package:resale_marketplace/views/feed/widgets/how_it_works_banner.dart';
 import 'package:resale_marketplace/views/feed/widgets/listing_card.dart';
 import 'package:resale_marketplace/views/navigation/main_navigation_shell.dart';
+import 'package:resale_marketplace/views/profile/profile_account_screen.dart';
+import 'package:resale_marketplace/views/profile/public_profile_screen.dart';
+
+class _SeededMarketplaceProvider extends MarketplaceProvider {
+  final List<ResaleListing> seeded;
+  _SeededMarketplaceProvider(this.seeded);
+
+  @override
+  List<ResaleListing> userListings(String userId) =>
+      seeded.where((l) => l.sellerId == userId).toList();
+}
+
+class _FakeAuthProviderWithAvatar extends AuthProvider {
+  Profile? fakeProfile;
+  _FakeAuthProviderWithAvatar(this.fakeProfile);
+
+  @override
+  bool get isLoggedIn => fakeProfile != null;
+
+  @override
+  Profile? get currentProfile => fakeProfile;
+}
 
 void main() {
   testWidgets('TC-AUTH-002: AuthGate shows AuthScreen when logged out',
@@ -288,6 +313,9 @@ void main() {
     await tester.pump();
 
     // Login view checks
+    expect(find.text('Mobile Number or Email Address:'), findsNothing);
+    expect(find.text('Email Address:'), findsOneWidget);
+    expect(find.text('name@example.com'), findsOneWidget);
     expect(find.text('Password / OTP:'), findsNothing);
     expect(find.text('Email Me a Magic Login Link'), findsNothing);
     expect(find.text('Password'), findsWidgets);
@@ -422,6 +450,203 @@ void main() {
     expect(marketplace.selectedCategory, equals('All'));
     expect(navProvider.desiredBrowserDepth, equals(0));
     expect(navProvider.currentLocation, equals('/'));
+  });
+
+  testWidgets('TC-FIX-001: PublicProfileScreen displays non-custodial badges and INR (₹)',
+      (WidgetTester tester) async {
+    final sample = MockDataService.getInitialListings().first;
+    final marketplace = _SeededMarketplaceProvider([sample]);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+        ],
+        child: MaterialApp(
+          home: PublicProfileScreen(
+            userId: sample.sellerId,
+            userName: sample.sellerName,
+            role: UserRole.seller,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('ID Verified'), findsNothing);
+    expect(find.text('Escrow Protected'), findsNothing);
+    expect(find.text('Direct P2P Member'), findsOneWidget);
+    expect(find.text('Verify with Host Directly'), findsOneWidget);
+    expect(find.textContaining('₹'), findsWidgets);
+  });
+
+  testWidgets('TC-FIX-002: ProfileAccountScreen opens Direct Handover & Safety Guide dialog',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: ProfileAccountScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Buyer Protection & Escrow Guarantee'), findsNothing);
+    expect(find.text('Direct Handover & Safety Guide'), findsOneWidget);
+
+    await tester.tap(find.text('Direct Handover & Safety Guide'));
+    await tester.pumpAndSettle();
+    expect(find.text('Got It'), findsOneWidget);
+    expect(find.textContaining('non-custodial'), findsOneWidget);
+  });
+
+  testWidgets('TC-FIX-003: ReportAdDialog renders 6 reasons and handles duplicate report cleanly',
+      (WidgetTester tester) async {
+    final listing = MockDataService.getInitialListings().first;
+    bool throwDuplicate = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => ReportAdDialog.show(
+                context,
+                listing: listing,
+                reporterId: 'buyer-999',
+                onSubmit: ({
+                  required listingId,
+                  required reporterId,
+                  required reason,
+                  details,
+                }) async {
+                  if (throwDuplicate) {
+                    throw Exception('duplicate key value (23505)');
+                  }
+                },
+              ),
+              child: const Text('Open Report'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Report'));
+    await tester.pumpAndSettle();
+
+    for (final reason in ReportAdDialog.reasons) {
+      expect(find.text(reason), findsOneWidget);
+    }
+
+    await tester.tap(find.text('Submit Report'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Thank you. Your report has been submitted for review.'),
+      findsOneWidget,
+    );
+
+    // Re-open and simulate duplicate report constraint
+    ScaffoldMessenger.of(tester.element(find.text('Open Report'))).clearSnackBars();
+    throwDuplicate = true;
+    await tester.tap(find.text('Open Report'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit Report'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You have already reported this listing.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('TC-SORT-001: Sort By dropdown is hidden on All and shown when a category is selected',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final marketplace = MarketplaceProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => AuthProvider()),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+        ],
+        child: const MaterialApp(home: MarketplaceFeedScreen()),
+      ),
+    );
+    await tester.pump();
+
+    // Hidden on "All"
+    expect(find.byKey(const Key('category_sort_dropdown')), findsNothing);
+    expect(find.text('Sort by:'), findsNothing);
+
+    // Selecting a category reveals the Sort By dropdown with default Date Published
+    await tester.tap(find.text('Hotels'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('category_sort_dropdown')), findsOneWidget);
+    expect(find.text('Sort by:'), findsOneWidget);
+    expect(find.text('Date Published'), findsOneWidget);
+
+    // Open dropdown and select "Event Date: Soonest First"
+    await tester.tap(find.byKey(const Key('category_sort_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Event Date: Soonest First').last);
+    await tester.pumpAndSettle();
+    expect(marketplace.sortOption, equals(ListingSortOption.upcomingEventDate));
+
+    // Returning to "All" hides dropdown and resets sort to Date Published
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('category_sort_dropdown')), findsNothing);
+    expect(marketplace.sortOption, equals(ListingSortOption.datePublished));
+  });
+
+  testWidgets('TC-AVATAR-001: Tapping profile avatar circle opens photo menu with Remove option when avatar exists',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = _FakeAuthProviderWithAvatar(
+      Profile(
+        id: 'u-avatar',
+        email: 'user@resalehub.in',
+        fullName: 'Bharath',
+        role: UserRole.buyer,
+        avatarUrl: 'https://example.com/avatar.jpg',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider(create: (_) => MarketplaceProvider()),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: ProfileAccountScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('profile_avatar_tap_target')), findsOneWidget);
+    expect(find.text('Change Profile Photo'), findsOneWidget);
+    expect(find.text('Remove Photo'), findsOneWidget);
+
+    // Tap directly on the 90x90 profile picture circle
+    await tester.tap(find.byKey(const Key('profile_avatar_tap_target')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile Photo'), findsOneWidget);
+    expect(find.text('Choose from Gallery'), findsOneWidget);
+    expect(find.text('Remove Current Photo'), findsOneWidget);
   });
 }
 

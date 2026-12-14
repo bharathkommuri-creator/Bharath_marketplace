@@ -997,13 +997,13 @@ class _EditListingScreenState extends State<EditListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Deposit Paid (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Deposit Paid (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _depositPaidController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.attach_money_rounded, color: AppTheme.primaryGreen, size: 20),
+            prefixIcon: const Icon(Icons.currency_rupee_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
@@ -1024,7 +1024,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Original Total Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Original Total Price (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _originalPriceController,
@@ -1050,7 +1050,7 @@ class _EditListingScreenState extends State<EditListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Resale Asking Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Resale Asking Price (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _resalePriceController,

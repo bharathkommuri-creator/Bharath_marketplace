@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../models/profile.dart';
+import '../services/image_processing_service.dart';
 import '../services/storage_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -70,12 +71,27 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Validates a mobile number by stripping spaces, `+`, `-`, and parentheses
+  /// and requiring 7–15 digits. Returns null when valid, or an error string.
+  static String? validateMobileNumber(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return 'Please enter your mobile number.';
+    }
+    final digitsOnly = trimmed.replaceAll(RegExp(r'[\s+\-()]'), '');
+    if (!RegExp(r'^\d{7,15}$').hasMatch(digitsOnly)) {
+      return 'Please enter a valid mobile number (7–15 digits).';
+    }
+    return null;
+  }
+
   /// Production Supabase Signup
   Future<bool> signUp({
     required String email,
     required String password,
     required String fullName,
     required UserRole role,
+    String? phone,
     String? businessName,
   }) async {
     _isLoading = true;
@@ -85,6 +101,15 @@ class AuthProvider extends ChangeNotifier {
     if (role != UserRole.buyer) {
       _setFailure('New accounts must be registered as buyers.');
       return false;
+    }
+
+    final cleanPhone = phone?.trim();
+    if (cleanPhone != null && cleanPhone.isNotEmpty) {
+      final phoneError = validateMobileNumber(cleanPhone);
+      if (phoneError != null) {
+        _setFailure(phoneError);
+        return false;
+      }
     }
 
     try {
@@ -97,6 +122,7 @@ class AuthProvider extends ChangeNotifier {
           // Account roles are assigned server-side. Never trust role metadata
           // supplied by a client during public registration.
           'role': UserRole.buyer.dbValue,
+          if (cleanPhone != null && cleanPhone.isNotEmpty) 'phone': cleanPhone,
           if (businessName != null) 'business_name': businessName.trim(),
         },
       );
@@ -380,11 +406,24 @@ class AuthProvider extends ChangeNotifier {
   /// Fetches profile row from PostgreSQL `profiles` table
   Future<Profile?> _fetchProfileFromSupabase(String userId) async {
     try {
-      final row = await Supabase.instance.client
-          .from('profiles')
-          .select('id, full_name, email, role, avatar_url, created_at')
-          .eq('id', userId)
-          .maybeSingle();
+      Map<String, dynamic>? row;
+      try {
+        row = await Supabase.instance.client
+            .from('profiles')
+            .select('id, full_name, email, role, phone, avatar_url, created_at')
+            .eq('id', userId)
+            .maybeSingle();
+      } on PostgrestException {
+        row = await Supabase.instance.client
+            .from('profiles')
+            .select('id, full_name, email, role, avatar_url, created_at')
+            .eq('id', userId)
+            .maybeSingle();
+      }
+
+      final currentUser = Supabase.instance.client.auth.currentUser;
+      final metaPhone =
+          (currentUser?.userMetadata?['phone'] as String?)?.trim();
 
       if (row != null) {
         UserRole role = UserRole.buyer;
@@ -392,11 +431,27 @@ class AuthProvider extends ChangeNotifier {
         if (roleStr == 'seller') role = UserRole.seller;
         if (roleStr == 'service_provider') role = UserRole.serviceProvider;
 
+        String? resolvedPhone = (row['phone'] as String?)?.trim();
+        if ((resolvedPhone == null || resolvedPhone.isEmpty) &&
+            metaPhone != null &&
+            metaPhone.isNotEmpty) {
+          resolvedPhone = metaPhone;
+          try {
+            await Supabase.instance.client
+                .from('profiles')
+                .update({'phone': metaPhone})
+                .eq('id', userId);
+          } catch (_) {}
+        }
+
         return Profile(
           id: row['id'] as String,
           fullName: row['full_name'] as String,
           email: row['email'] as String,
           role: role,
+          phone: (resolvedPhone != null && resolvedPhone.isNotEmpty)
+              ? resolvedPhone
+              : null,
           avatarUrl: row['avatar_url'] as String?,
           createdAt: row['created_at'] != null
               ? DateTime.tryParse(row['created_at'] as String)
@@ -404,7 +459,6 @@ class AuthProvider extends ChangeNotifier {
         );
       } else {
         // Auto-heal missing profile row for authenticated Supabase user
-        final currentUser = Supabase.instance.client.auth.currentUser;
         if (currentUser != null) {
           final userEmail = currentUser.email ?? 'user@resalehub.com';
           final fullName = (currentUser.userMetadata?['full_name'] as String?) ??
@@ -414,12 +468,15 @@ class AuthProvider extends ChangeNotifier {
             'full_name': fullName,
             'email': userEmail,
             'role': 'buyer',
+            if (metaPhone != null && metaPhone.isNotEmpty) 'phone': metaPhone,
           });
           return Profile(
             id: userId,
             fullName: fullName,
             email: userEmail,
             role: UserRole.buyer,
+            phone:
+                (metaPhone != null && metaPhone.isNotEmpty) ? metaPhone : null,
           );
         }
       }
@@ -429,31 +486,91 @@ class AuthProvider extends ChangeNotifier {
     return null;
   }
 
-  /// Uploads a new profile picture and saves the URL to Supabase.
-  Future<void> updateAvatar(Uint8List bytes, String extension) async {
+  /// Shrinks [rawBytes] into a 320x320 square JPEG (~15-35 KB), uploads to
+  /// `avatar-images/{userId}/avatar.jpg`, and saves the URL to `profiles`.
+  Future<bool> updateAvatar(Uint8List rawBytes, [String extension = 'jpg']) async {
     final profile = _currentProfile;
-    if (profile == null) return;
+    if (profile == null) {
+      _lastError = 'Please sign in before updating your profile photo.';
+      notifyListeners();
+      return false;
+    }
 
     _isUploadingAvatar = true;
+    _lastError = null;
     notifyListeners();
 
     try {
+      // 1. Center-crop & shrink to 320x320 JPEG (~15-35 KB, no watermark)
+      final compressedBytes = await ImageProcessingService.processAvatar(rawBytes);
+
+      // 2. Upload compressed JPEG to avatar-images/{userId}/avatar.jpg
       final url = await StorageService.uploadAvatarBytes(
-        bytes: bytes,
-        extension: extension,
+        bytes: compressedBytes,
+        extension: 'jpg',
         userId: profile.id,
       );
 
-      // Persist the new avatar URL in the profiles table
+      // 3. Persist the new avatar URL in the profiles table
       await Supabase.instance.client
           .from('profiles')
           .update({'avatar_url': url})
           .eq('id', profile.id);
 
       _currentProfile = profile.copyWith(avatarUrl: url);
-      notifyListeners();
+      return true;
+    } on ArgumentError catch (e) {
+      _lastError = e.message?.toString() ?? 'Invalid image selected.';
+      return false;
+    } on StorageException catch (e) {
+      debugPrint('[AuthProvider] updateAvatar StorageException: $e');
+      final lower = e.message.toLowerCase();
+      if (lower.contains('bucket not found') ||
+          lower.contains('row-level security') ||
+          lower.contains('unauthorized')) {
+        _lastError =
+            'Avatar storage bucket permissions are not enabled yet. Please run the avatar-images SQL setup in Supabase.';
+      } else {
+        _lastError = 'Photo upload failed: ${e.message}';
+      }
+      return false;
     } catch (e) {
       debugPrint('[AuthProvider] updateAvatar error: $e');
+      _lastError = 'Unable to upload profile picture right now. Please try again.';
+      return false;
+    } finally {
+      _isUploadingAvatar = false;
+      notifyListeners();
+    }
+  }
+
+  /// Deletes the user's profile picture from Supabase Storage to free space
+  /// and resets `profiles.avatar_url` back to initials.
+  Future<bool> removeAvatar() async {
+    final profile = _currentProfile;
+    if (profile == null) return false;
+
+    _isUploadingAvatar = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      await StorageService.deleteUserAvatar(
+        profile.id,
+        avatarUrl: profile.avatarUrl,
+      );
+
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'avatar_url': ''})
+          .eq('id', profile.id);
+
+      _currentProfile = profile.copyWith(clearAvatar: true);
+      return true;
+    } catch (e) {
+      debugPrint('[AuthProvider] removeAvatar error: $e');
+      _lastError = 'Unable to remove profile picture right now. Please try again.';
+      return false;
     } finally {
       _isUploadingAvatar = false;
       notifyListeners();

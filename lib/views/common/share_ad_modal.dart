@@ -48,13 +48,16 @@ class ShareAdModal extends StatelessWidget {
     return 'https://resalehub.in/ad?id=${listing.id}';
   }
 
+  static final NumberFormat _currency =
+      NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+
   String _getShareMessage(String url) {
     final savings = listing.buyerSavings > 0
-        ? ' (Save \$${listing.buyerSavings.toInt()} - ${listing.discountPercentage}% OFF)'
+        ? ' (Save ${_currency.format(listing.buyerSavings)} - ${listing.discountPercentage}% OFF)'
         : '';
     return '🔥 Check out this verified booking deal on ResaleHub!\n\n'
         '📌 ${listing.booking.title}\n'
-        '💰 Asking Price: \$${listing.resalePrice.toInt()}$savings\n'
+        '💰 Asking Price: ${_currency.format(listing.resalePrice)}$savings\n'
         '📍 Location: ${listing.booking.location}\n'
         '📅 Date: ${DateFormat('dd MMM yyyy').format(listing.booking.eventDate)}\n\n'
         '👉 View listing details & connect: $url';
@@ -168,7 +171,7 @@ class ShareAdModal extends StatelessWidget {
                       Row(
                         children: [
                           Text(
-                            '\$${listing.resalePrice.toInt()}',
+                            _currency.format(listing.resalePrice),
                             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: AppTheme.primaryGreen),
                           ),
                           const SizedBox(width: 6),

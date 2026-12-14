@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_notification_provider.dart';
@@ -17,60 +18,298 @@ class ProfileAccountScreen extends StatefulWidget {
   State<ProfileAccountScreen> createState() => _ProfileAccountScreenState();
 }
 
-class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
+enum _AvatarMenuAction { camera, gallery, remove }
 
-  Future<void> _pickAndUploadAvatar(BuildContext context) async {
+class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
+  Future<void> _pickAndUploadFromSource(
+    BuildContext context,
+    ImageSource source,
+  ) async {
     final auth = context.read<AuthProvider>();
     final picker = ImagePicker();
 
     XFile? picked;
-
-    if (kIsWeb || MediaQuery.of(context).size.width >= 600) {
-      picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 800);
-    } else {
-      final source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (_) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Change Profile Photo', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.camera_alt_rounded, color: AppTheme.primaryGreen),
-                title: const Text('Take Photo'),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_rounded, color: AppTheme.primaryGreen),
-                title: const Text('Choose from Gallery'),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
-              ),
-            ],
+    try {
+      picked = await picker.pickImage(source: source);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not open photo picker: $e'),
+            backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
           ),
-        ),
-      );
-      if (source == null) return;
-      picked = await picker.pickImage(source: source, imageQuality: 85, maxWidth: 800);
+        );
+      }
+      return;
     }
 
     if (picked == null) return;
 
     final bytes = await picked.readAsBytes();
     final ext = picked.name.contains('.') ? picked.name.split('.').last : 'jpg';
-    await auth.updateAvatar(bytes, ext);
+    final ok = await auth.updateAvatar(bytes, ext);
 
-    if (context.mounted) {
+    if (!context.mounted) return;
+    if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Profile picture updated!'),
+          content: Text('Profile picture updated & optimized!'),
           backgroundColor: AppTheme.primaryGreen,
           behavior: SnackBarBehavior.floating,
         ),
       );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            auth.lastError ?? 'Unable to update profile picture.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
+  }
+
+  Future<void> _removeAvatar(BuildContext context) async {
+    final auth = context.read<AuthProvider>();
+    final removed = await auth.removeAvatar();
+    if (!context.mounted) return;
+    if (removed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile picture removed.'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.lastError ?? 'Unable to remove profile picture.'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleAvatarTap(BuildContext context) async {
+    final auth = context.read<AuthProvider>();
+    final hasAvatar = auth.currentProfile?.avatarUrl != null &&
+        auth.currentProfile!.avatarUrl!.trim().isNotEmpty;
+    final isWideOrWeb = kIsWeb || MediaQuery.of(context).size.width >= 600;
+
+    // On Web/Desktop when no avatar exists yet, open the file selector in 1 click
+    if (isWideOrWeb && !hasAvatar) {
+      await _pickAndUploadFromSource(context, ImageSource.gallery);
+      return;
+    }
+
+    final action = await showModalBottomSheet<_AvatarMenuAction>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                hasAvatar ? 'Profile Photo' : 'Add Profile Photo',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Photos are automatically cropped & shrunk (~25 KB) to save storage.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              if (!isWideOrWeb)
+                ListTile(
+                  leading: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: AppTheme.primaryGreen,
+                  ),
+                  title: const Text('Take Photo'),
+                  onTap: () =>
+                      Navigator.pop(sheetCtx, _AvatarMenuAction.camera),
+                ),
+              ListTile(
+                leading: const Icon(
+                  Icons.photo_library_rounded,
+                  color: AppTheme.primaryGreen,
+                ),
+                title: Text(
+                  isWideOrWeb ? 'Upload New Photo' : 'Choose from Gallery',
+                ),
+                onTap: () => Navigator.pop(sheetCtx, _AvatarMenuAction.gallery),
+              ),
+              if (hasAvatar)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Colors.red.shade700,
+                  ),
+                  title: Text(
+                    'Remove Current Photo',
+                    style: TextStyle(
+                      color: Colors.red.shade700,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onTap: () =>
+                      Navigator.pop(sheetCtx, _AvatarMenuAction.remove),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _AvatarMenuAction.camera:
+        await _pickAndUploadFromSource(context, ImageSource.camera);
+        break;
+      case _AvatarMenuAction.gallery:
+        await _pickAndUploadFromSource(context, ImageSource.gallery);
+        break;
+      case _AvatarMenuAction.remove:
+        await _removeAvatar(context);
+        break;
+    }
+  }
+
+  Future<void> _openExternalLink(BuildContext context, String urlOrPath) async {
+    final Uri uri;
+    if (urlOrPath.startsWith('http://') ||
+        urlOrPath.startsWith('https://') ||
+        urlOrPath.startsWith('mailto:')) {
+      uri = Uri.parse(urlOrPath);
+    } else {
+      final base = kIsWeb ? Uri.base.origin : 'https://resalehub.in';
+      uri = Uri.parse('$base$urlOrPath');
+    }
+
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Open $uri in your browser or email app.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  void _showAccountInfoDialog(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String body,
+    String? actionLabel,
+    String? actionTarget,
+    String? secondaryLabel,
+    String? secondaryTarget,
+  }) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(
+                color: AppTheme.lightMintBg,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: AppTheme.primaryGreen, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textDark,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Text(
+              body,
+              style: const TextStyle(
+                fontSize: 13.5,
+                color: AppTheme.textDark,
+                height: 1.55,
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          if (secondaryLabel != null && secondaryTarget != null)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openExternalLink(context, secondaryTarget);
+              },
+              child: Text(
+                secondaryLabel,
+                style: const TextStyle(
+                  color: AppTheme.primaryGreen,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          if (actionLabel != null && actionTarget != null)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openExternalLink(context, actionTarget);
+              },
+              child: Text(
+                actionLabel,
+                style: const TextStyle(
+                  color: AppTheme.primaryGreen,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryGreen,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'Got It',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showDeleteAccountDialog(BuildContext context) async {
@@ -257,43 +496,79 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
               ),
               child: Column(
                 children: [
-                  // Avatar with upload button
-                  Stack(
-                    alignment: Alignment.bottomRight,
-                    children: [
-                      Container(
-                        width: 90,
-                        height: 90,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: roleColor.withOpacity(0.4), width: 3),
-                        ),
-                        child: ClipOval(
-                          child: auth.isUploadingAvatar
-                              ? Container(
-                                  color: AppTheme.lightMintBg,
-                                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.primaryGreen)),
-                                )
-                              : (profile?.avatarUrl != null && profile!.avatarUrl!.isNotEmpty
-                                  ? Image.network(profile.avatarUrl!, fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => _buildInitialsAvatar(profile.fullName, roleColor))
-                                  : _buildInitialsAvatar(profile?.fullName ?? 'U', roleColor)),
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () => _pickAndUploadAvatar(context),
-                        child: Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryGreen,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.15), blurRadius: 6)],
+                  // Entire Avatar Circle + Camera Badge is clickable
+                  MouseRegion(
+                    cursor: auth.isUploadingAvatar
+                        ? SystemMouseCursors.basic
+                        : SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: const Key('profile_avatar_tap_target'),
+                      onTap: auth.isUploadingAvatar
+                          ? null
+                          : () => _handleAvatarTap(context),
+                      child: Stack(
+                        alignment: Alignment.bottomRight,
+                        children: [
+                          Container(
+                            width: 90,
+                            height: 90,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: roleColor.withOpacity(0.4),
+                                width: 3,
+                              ),
+                            ),
+                            child: ClipOval(
+                              child: auth.isUploadingAvatar
+                                  ? Container(
+                                      color: AppTheme.lightMintBg,
+                                      child: const Center(
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: AppTheme.primaryGreen,
+                                        ),
+                                      ),
+                                    )
+                                  : (profile?.avatarUrl != null &&
+                                          profile!.avatarUrl!.isNotEmpty
+                                      ? Image.network(
+                                          profile.avatarUrl!,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              _buildInitialsAvatar(
+                                            profile.fullName,
+                                            roleColor,
+                                          ),
+                                        )
+                                      : _buildInitialsAvatar(
+                                          profile?.fullName ?? 'U',
+                                          roleColor,
+                                        )),
+                            ),
                           ),
-                          child: const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
-                        ),
+                          Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryGreen,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.15),
+                                  blurRadius: 6,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              size: 14,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 14),
 
@@ -306,6 +581,13 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
                     profile?.email ?? 'user@resalehub.com',
                     style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
                   ),
+                  if (profile?.phone != null && profile!.phone!.trim().isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      profile.phone!,
+                      style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+                    ),
+                  ],
                   const SizedBox(height: 10),
 
                   // Role Badge
@@ -354,15 +636,50 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
 
                   const SizedBox(height: 12),
 
-                  // Change Photo text button
-                  TextButton.icon(
-                    icon: const Icon(Icons.photo_camera_outlined, size: 16),
-                    label: Text(
-                      auth.isUploadingAvatar ? 'Uploading...' : 'Change Profile Photo',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    style: TextButton.styleFrom(foregroundColor: AppTheme.primaryGreen),
-                    onPressed: auth.isUploadingAvatar ? null : () => _pickAndUploadAvatar(context),
+                  // Add / Change / Remove Photo action buttons
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      TextButton.icon(
+                        icon: const Icon(Icons.photo_camera_outlined, size: 16),
+                        label: Text(
+                          auth.isUploadingAvatar
+                              ? 'Processing...'
+                              : (profile?.avatarUrl != null &&
+                                      profile!.avatarUrl!.trim().isNotEmpty
+                                  ? 'Change Profile Photo'
+                                  : 'Add Profile Photo'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppTheme.primaryGreen,
+                        ),
+                        onPressed: auth.isUploadingAvatar
+                            ? null
+                            : () => _handleAvatarTap(context),
+                      ),
+                      if (profile?.avatarUrl != null &&
+                          profile!.avatarUrl!.trim().isNotEmpty)
+                        TextButton.icon(
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 16,
+                            color: Colors.red.shade700,
+                          ),
+                          label: Text(
+                            'Remove Photo',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Colors.red.shade700,
+                            ),
+                          ),
+                          onPressed: auth.isUploadingAvatar
+                              ? null
+                              : () => _removeAvatar(context),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -376,29 +693,78 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              child: Column(
-                children: [
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
                   _buildSettingsTile(
                     icon: Icons.shield_outlined,
-                    title: 'Buyer Protection & Escrow Guarantee',
-                    subtitle: 'Funds held safely until provider re-issues booking name.',
-                    onTap: () {},
+                    title: 'Direct Handover & Safety Guide',
+                    subtitle:
+                        'ResaleHub does not hold payments — confirm transfers directly with the host before paying.',
+                    onTap: () => _showAccountInfoDialog(
+                      context,
+                      icon: Icons.shield_outlined,
+                      title: 'Direct Handover & Safety Guide',
+                      body:
+                          'ResaleHub is a non-custodial peer-to-peer connection platform. We do not collect, hold, or escrow funds between buyers and sellers.\n\n'
+                          'Before sending any payment to a seller:\n'
+                          '1. Call or visit the official hotel, venue, or service provider desk directly.\n'
+                          '2. Confirm the booking reference, event dates, and guest name-transfer policy.\n'
+                          '3. Settle payment only after the host confirms the reservation can be reassigned to your name.\n'
+                          '4. Use "Report Listing" on any ad page if a listing looks suspicious.',
+                      secondaryLabel: 'Privacy Policy',
+                      secondaryTarget: '/privacy.html',
+                      actionLabel: 'Terms of Use',
+                      actionTarget: '/terms.html',
+                    ),
                   ),
                   const Divider(height: 1, indent: 56),
                   _buildSettingsTile(
                     icon: Icons.verified_outlined,
                     title: 'Service Provider Verification',
-                    subtitle: 'Hotels, Venues & Photographers official verification badge.',
-                    onTap: () {},
+                    subtitle:
+                        'How to verify booking details directly with hotels, venues & vendors.',
+                    onTap: () => _showAccountInfoDialog(
+                      context,
+                      icon: Icons.verified_outlined,
+                      title: 'Service Provider Verification',
+                      body:
+                          'Every listing includes the host property or vendor name and contact number for logged-in members.\n\n'
+                          '• Cross-check the host phone number against the venue\'s official website or Google Maps listing.\n'
+                          '• Ask the front desk or vendor manager whether guest reassignment carries any fee or deadline.\n'
+                          '• Obtain written confirmation (email or official receipt) from the host once your name is updated on the reservation.',
+                      actionLabel: 'Terms of Use',
+                      actionTarget: '/terms.html',
+                    ),
                   ),
                   const Divider(height: 1, indent: 56),
                   _buildSettingsTile(
                     icon: Icons.help_outline_rounded,
                     title: 'Help & Support',
-                    subtitle: 'Frequently Asked Questions & 24/7 Dispute Resolution.',
-                    onTap: () {},
+                    subtitle:
+                        'FAQs, safety assistance & direct email support.',
+                    onTap: () => _showAccountInfoDialog(
+                      context,
+                      icon: Icons.help_outline_rounded,
+                      title: 'Help & Support',
+                      body:
+                          'Need help with an account issue, suspicious listing, or general question?\n\n'
+                          '• Support Email: support@resalehub.in\n'
+                          '• Website: https://resalehub.in\n'
+                          '• Report Listings: Open any listing and tap "Report Listing" to flag fake or misleading ads.\n'
+                          '• Delete Account: Use the "Delete Account" button at the bottom of My Account at any time.',
+                      secondaryLabel: 'Privacy Policy',
+                      secondaryTarget: '/privacy.html',
+                      actionLabel: 'Email Support',
+                      actionTarget:
+                          'mailto:support@resalehub.in?subject=ResaleHub%20Support%20Request',
+                    ),
                   ),
                 ],
+              ),
               ),
             ),
             const SizedBox(height: 20),
@@ -579,9 +945,13 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 3))],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           // Section header
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
@@ -658,6 +1028,7 @@ class _NotificationSettingsCardState extends State<_NotificationSettingsCard> {
           ],
           const SizedBox(height: 6),
         ],
+      ),
       ),
     );
   }

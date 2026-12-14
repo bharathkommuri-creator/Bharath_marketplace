@@ -24,7 +24,7 @@ class _ListingCardState extends State<ListingCard> {
     final listing = widget.listing;
     // Guests see the ad itself but not who the host is (login required).
     final isGuest = !Provider.of<AuthProvider>(context).isLoggedIn;
-    final currencyFormatter = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+    final currencyFormatter = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
     final isMobile = MediaQuery.of(context).size.width < 600;
     final imageHeight = isMobile ? 115.0 : 140.0;
 
@@ -307,7 +307,7 @@ class _ListingCardState extends State<ListingCard> {
                             border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                           ),
                           child: Text(
-                            'Save \$${listing.buyerSavings.toInt()}',
+                            'Save ${currencyFormatter.format(listing.buyerSavings)}',
                             style: TextStyle(
                               fontSize: isMobile ? 9 : 10.5,
                               fontWeight: FontWeight.w800,

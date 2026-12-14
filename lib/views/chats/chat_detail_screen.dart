@@ -376,7 +376,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   ),
                 ),
                 Text(
-                  'Resale: \$${listing.resalePrice.toInt()} · Save \$${listing.buyerSavings.toInt()} (${listing.discountPercentage}%)',
+                  'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} · Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
                   style: const TextStyle(
                     fontSize: 11.5,
                     color: AppTheme.primaryGreen,

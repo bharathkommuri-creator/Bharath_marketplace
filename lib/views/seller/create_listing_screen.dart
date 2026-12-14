@@ -1019,15 +1019,15 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Deposit Paid (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Deposit Paid (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _depositPaidController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            hintText: 'e.g. 500',
+            hintText: 'e.g. 5000',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-            prefixIcon: const Icon(Icons.attach_money_rounded, color: AppTheme.primaryGreen, size: 20),
+            prefixIcon: const Icon(Icons.currency_rupee_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
@@ -1048,13 +1048,13 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Original Total Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Original Total Price (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _originalPriceController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            hintText: 'e.g. 1000',
+            hintText: 'e.g. 10000',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
             prefixIcon: const Icon(Icons.receipt_long_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1076,13 +1076,13 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Your Resale Price (\$)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
+        const Text('Your Resale Price (₹)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark)),
         const SizedBox(height: 6),
         TextFormField(
           controller: _resalePriceController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            hintText: 'e.g. 650 (Discounted)',
+            hintText: 'e.g. 6500 (Discounted)',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
             prefixIcon: const Icon(Icons.price_check_rounded, color: AppTheme.primaryGreen, size: 20),
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1094,7 +1094,10 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             final resell = double.tryParse(v);
             if (resell == null || resell <= 0) return 'Must be > 0';
             final orig = double.tryParse(_originalPriceController.text) ?? 0;
-            if (orig > 0 && resell >= orig) return 'Must be less than original (\$$orig)';
+            if (orig > 0 && resell >= orig) {
+              final inr = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+              return 'Must be less than original (${inr.format(orig)})';
+            }
             return null;
           },
         ),
@@ -1141,6 +1144,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Reason for reselling is required' : null,
         ),
       ],
     );

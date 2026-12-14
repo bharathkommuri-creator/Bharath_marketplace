@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../models/resale_listing.dart';
 import '../../../providers/marketplace_provider.dart';
 import '../../../theme/app_theme.dart';
@@ -210,7 +211,7 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Resale Price: \$${widget.listing.resalePrice.toInt()} • ${widget.listing.booking.location}',
+                            'Resale Price: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(widget.listing.resalePrice)} • ${widget.listing.booking.location}',
                             style: const TextStyle(fontSize: 11, color: AppTheme.primaryGreen, fontWeight: FontWeight.w600),
                           ),
                         ],

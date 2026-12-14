@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
@@ -425,7 +426,7 @@ class MyAdsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Resale: \$${listing.resalePrice.toInt()} • Save \$${listing.buyerSavings.toInt()} (${listing.discountPercentage}%)',
+                      'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} • Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
                       style: const TextStyle(
                         color: AppTheme.primaryGreen,
                         fontWeight: FontWeight.w700,
@@ -537,7 +538,7 @@ class MyAdsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Resale Price: \$${listing.resalePrice.toInt()}  •  Buyer Saves: \$${listing.buyerSavings.toInt()} (${listing.discountPercentage}% off)',
+                    'Resale Price: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)}  •  Buyer Saves: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}% off)',
                     style: const TextStyle(color: AppTheme.primaryGreen, fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                 ],

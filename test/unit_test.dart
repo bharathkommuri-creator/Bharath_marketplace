@@ -9,6 +9,7 @@ import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/image_processing_service.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
+import 'package:resale_marketplace/views/detail/widgets/report_ad_dialog.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,121 @@ void main() {
 
       marketplaceProvider.setSearchQuery('Grand');
       expect(marketplaceProvider.searchQuery, equals('grand'));
+    });
+
+    test('TC-LIST-007: All 6 sort options order listings accurately', () {
+      final now = DateTime(2026, 12, 14, 12, 0);
+      ResaleListing makeListing({
+        required String id,
+        required String title,
+        required double resalePrice,
+        required double originalPrice,
+        required int discount,
+        required DateTime eventDate,
+        required DateTime createdAt,
+        String location = 'Hyderabad, Telangana',
+      }) {
+        return ResaleListing(
+          id: id,
+          booking: Booking(
+            id: 'b-$id',
+            title: title,
+            category: 'Hotels',
+            providerId: 'p-$id',
+            providerName: 'Test Host',
+            originalBuyerId: 's-$id',
+            originalPrice: originalPrice,
+            depositPaid: originalPrice / 2,
+            eventDate: eventDate,
+            location: location,
+            imageUrl: '',
+          ),
+          sellerId: 's-$id',
+          sellerName: 'Seller',
+          resalePrice: resalePrice,
+          discountPercentage: discount,
+          createdAt: createdAt,
+        );
+      }
+
+      final sample = [
+        makeListing(
+          id: 'a',
+          title: 'Mid Price Older',
+          resalePrice: 5000,
+          originalPrice: 10000,
+          discount: 50,
+          eventDate: now.add(const Duration(days: 20)),
+          createdAt: now.subtract(const Duration(days: 5)),
+        ),
+        makeListing(
+          id: 'b',
+          title: 'Budget Resort Newest',
+          resalePrice: 2500,
+          originalPrice: 3000,
+          discount: 17,
+          eventDate: now.add(const Duration(days: 3)),
+          createdAt: now.subtract(const Duration(hours: 1)),
+        ),
+        makeListing(
+          id: 'c',
+          title: 'Luxury Suite Expensive',
+          resalePrice: 15000,
+          originalPrice: 25000,
+          discount: 40,
+          eventDate: now.subtract(const Duration(days: 2)), // past date
+          createdAt: now.subtract(const Duration(days: 1)),
+        ),
+      ];
+
+      // 1. Date Published (newest first)
+      final byDate = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.datePublished,
+        now: now,
+      );
+      expect(byDate.map((e) => e.id).toList(), equals(['b', 'c', 'a']));
+
+      // 2. Price: Low to High
+      final byLow = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.priceLowToHigh,
+        now: now,
+      );
+      expect(byLow.map((e) => e.id).toList(), equals(['b', 'a', 'c']));
+
+      // 3. Price: High to Low
+      final byHigh = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.priceHighToLow,
+        now: now,
+      );
+      expect(byHigh.map((e) => e.id).toList(), equals(['c', 'a', 'b']));
+
+      // 4. Discount: High to Low
+      final byDisc = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.discountHighToLow,
+        now: now,
+      );
+      expect(byDisc.map((e) => e.id).toList(), equals(['a', 'c', 'b']));
+
+      // 5. Event Date: Soonest First (upcoming first, past pushed to end)
+      final byEvent = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.upcomingEventDate,
+        now: now,
+      );
+      expect(byEvent.map((e) => e.id).toList(), equals(['b', 'a', 'c']));
+
+      // 6. Relevance (matching search query ranks first)
+      final byRel = MarketplaceProvider.sortListings(
+        sample,
+        ListingSortOption.relevance,
+        searchQuery: 'budget',
+        now: now,
+      );
+      expect(byRel.first.id, equals('b'));
     });
 
     test('TC-LIST-002: Invalid Price Validation (Resale >= Original)', () {
@@ -309,6 +425,34 @@ void main() {
       expect(multi.galleryImages.length, equals(3));
       expect(multi.imageUrl, equals('https://example.com/1.jpg'));
     });
+
+    test('TC-IMG-004: processAvatar center-crops to 320x320 square JPEG <= 45 KB without watermark', () async {
+      final rawWide = img.Image(width: 2000, height: 1200);
+      img.fill(rawWide, color: img.ColorRgb8(210, 225, 240));
+      final rawPng = Uint8List.fromList(img.encodePng(rawWide));
+
+      final avatarBytes = await ImageProcessingService.processAvatar(rawPng);
+      expect(avatarBytes.lengthInBytes, lessThanOrEqualTo(45 * 1024));
+
+      final decoded = img.decodeJpg(avatarBytes);
+      expect(decoded, isNotNull);
+      expect(decoded!.width, equals(320));
+      expect(decoded.height, equals(320));
+
+      // Uniform fill should remain uniform (no bottom-right watermark applied)
+      final topLeft = decoded.getPixel(20, 20);
+      final bottomRight = decoded.getPixel(295, 295);
+      expect((topLeft.r - bottomRight.r).abs(), lessThanOrEqualTo(2));
+
+      final p = Profile(
+        id: 'u-1',
+        email: 'a@b.com',
+        fullName: 'Test',
+        role: UserRole.buyer,
+        avatarUrl: 'https://example.com/avatar.jpg',
+      );
+      expect(p.copyWith(clearAvatar: true).avatarUrl, isNull);
+    });
   });
 
   group('TC-AUTH: AuthProvider Error Formatting & Recovery State', () {
@@ -336,6 +480,37 @@ void main() {
       expect(auth.isLoggedIn, isFalse);
       expect(auth.isPasswordRecovery, isFalse);
       auth.dispose();
+    });
+
+    test('TC-AUTH-004: Mobile number validation and Profile phone serialization', () {
+      expect(AuthProvider.validateMobileNumber(''), isNotNull);
+      expect(AuthProvider.validateMobileNumber('12345'), isNotNull);
+      expect(AuthProvider.validateMobileNumber('+91 98765-43210'), isNull);
+      expect(AuthProvider.validateMobileNumber('(987) 654 3210'), isNull);
+
+      final profile = Profile.fromJson({
+        'id': 'u-1',
+        'email': 'test@resalehub.in',
+        'full_name': 'Ramesh',
+        'role': 'buyer',
+        'phone': '+91 98765 43210',
+      });
+      expect(profile.phone, equals('+91 98765 43210'));
+      expect(profile.toJson()['phone'], equals('+91 98765 43210'));
+      expect(profile.copyWith(phone: '9988776655').phone, equals('9988776655'));
+    });
+
+    test('TC-REPORT-001: Duplicate report detector handles 23505 constraint', () {
+      expect(
+        ReportAdDialog.isDuplicateReportError(
+          Exception('duplicate key value violates unique constraint "listing_reports_listing_id_reporter_id_key" (23505)'),
+        ),
+        isTrue,
+      );
+      expect(
+        ReportAdDialog.isDuplicateReportError(Exception('Network timeout')),
+        isFalse,
+      );
     });
   });
 }

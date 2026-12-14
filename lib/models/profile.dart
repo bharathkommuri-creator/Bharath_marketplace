@@ -41,6 +41,7 @@ class Profile {
   final String email;
   final String fullName;
   final UserRole role;
+  final String? phone;
   final String? businessName;
   final String? avatarUrl;
   final DateTime? createdAt;
@@ -50,6 +51,7 @@ class Profile {
     required this.email,
     required this.fullName,
     required this.role,
+    this.phone,
     this.businessName,
     this.avatarUrl,
     this.createdAt,
@@ -61,6 +63,7 @@ class Profile {
       email: json['email'] ?? '',
       fullName: json['full_name'] ?? 'Anonymous',
       role: UserRoleExtension.fromString(json['role'] ?? 'buyer'),
+      phone: json['phone'] as String?,
       businessName: json['business_name'],
       avatarUrl: json['avatar_url'],
       createdAt: json['created_at'] != null
@@ -69,14 +72,19 @@ class Profile {
     );
   }
 
-  Profile copyWith({String? avatarUrl}) {
+  Profile copyWith({
+    String? avatarUrl,
+    bool clearAvatar = false,
+    String? phone,
+  }) {
     return Profile(
       id: id,
       email: email,
       fullName: fullName,
       role: role,
+      phone: phone ?? this.phone,
       businessName: businessName,
-      avatarUrl: avatarUrl ?? this.avatarUrl,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       createdAt: createdAt,
     );
   }
@@ -87,6 +95,7 @@ class Profile {
       'email': email,
       'full_name': fullName,
       'role': role.dbValue,
+      'phone': phone,
       'business_name': businessName,
       'avatar_url': avatarUrl,
     };

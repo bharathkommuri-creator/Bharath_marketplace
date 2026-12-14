@@ -185,7 +185,7 @@ class MockDataService {
         senderId: 'seller-001',
         senderName: 'David Miller',
         senderRole: UserRole.seller,
-        message: 'Hello! I listed my luxury resort booking. Original deposit paid was \$900.',
+        message: 'Hello! I listed my luxury resort booking. Original deposit paid was ₹900.',
         timestamp: now.subtract(const Duration(hours: 3)),
       ),
       TransferChatMessage(

@@ -173,8 +173,11 @@ class MarketplaceFooter extends StatelessWidget {
             child: Center(
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 1200),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 14,
+                  runSpacing: 8,
                   children: [
                     const Text(
                       '© 2026 ResaleHub · All rights reserved · Made in India 🇮🇳',
@@ -182,6 +185,7 @@ class MarketplaceFooter extends StatelessWidget {
                     ),
                     Wrap(
                       spacing: 14,
+                      runSpacing: 6,
                       children: [
                         _buildLegalLink('Privacy Policy', () => _openLegalPage(context, '/privacy.html')),
                         _buildLegalLink('Terms of Use', () => _openLegalPage(context, '/terms.html')),
@@ -314,7 +318,7 @@ class MarketplaceFooter extends StatelessWidget {
         _buildFooterLink('📝 Report Problem', () => _showInfoModal(
           context,
           '📝 Report a Listing or Issue',
-          'Email support@resalehub.in with the listing link and details so our team can review it promptly.',
+          'Open any listing and tap "Report Listing" to flag suspicious ads directly, or email support@resalehub.in with the listing link and details.',
         )),
         _buildFooterLink('📄 Privacy & Terms', () => _openLegalPage(context, '/privacy.html')),
       ],

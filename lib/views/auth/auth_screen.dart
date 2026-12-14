@@ -439,7 +439,7 @@ class _AuthScreenState extends State<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Text(
-          'Mobile Number or Email Address:',
+          'Email Address:',
           style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
@@ -448,8 +448,9 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         TextField(
           controller: _loginIdentifierController,
+          keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(
-            hintText: 'Enter number or email',
+            hintText: 'name@example.com',
             hintStyle: _transparentHintStyle,
             prefixIcon:
                 Icon(Icons.email_outlined, color: AppTheme.textMuted, size: 20),
@@ -721,11 +722,17 @@ class _AuthScreenState extends State<AuthScreen> {
 
                 // --- Client-side validation ---
                 final name = _signupNameController.text.trim();
+                final phone = _signupPhoneController.text.trim();
                 final email = _signupEmailController.text.trim();
                 final password = _signupPasswordController.text;
 
                 if (name.isEmpty) {
                   _showAuthError('Please enter your full name.');
+                  return;
+                }
+                final phoneError = AuthProvider.validateMobileNumber(phone);
+                if (phoneError != null) {
+                  _showAuthError(phoneError);
                   return;
                 }
                 if (email.isEmpty || !email.contains('@') || !email.contains('.')) {
@@ -742,6 +749,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   email: email,
                   password: password,
                   fullName: name.isNotEmpty ? name : email.split('@').first,
+                  phone: phone,
                   role: UserRole.buyer,
                 );
                 if (!signedUp && mounted) {

@@ -14,9 +14,11 @@ class ImageProcessingService {
   static const int maxPhotosPerListing = 5;
   static const int maxRawFileSizeBytes = 10 * 1024 * 1024; // 10 MB
   static const int maxDimension = 1280;
+  static const int avatarDimension = 320;
   static const int defaultJpegQuality = 75;
   static const int _fallbackJpegQuality = 64;
   static const int _softMaxOutputBytes = 175 * 1024;
+  static const int _softMaxAvatarBytes = 45 * 1024;
 
   /// Validates that [rawBytes] does not exceed the 10 MB raw upload limit.
   static void validateRawSize(Uint8List rawBytes) {
@@ -40,6 +42,84 @@ class ImageProcessingService {
     await Future<void>.delayed(const Duration(milliseconds: 16));
     return _processBytesSync(rawBytes);
   }
+
+  /// Center-crops to a 1:1 square, shrinks to at most 320x320 px (no watermark),
+  /// and compresses to a lightweight JPEG (~15 KB - 45 KB) to save storage space.
+  static Future<Uint8List> processAvatar(Uint8List rawBytes) async {
+    validateRawSize(rawBytes);
+
+    if (!kIsWeb) {
+      return compute(_processAvatarBytesSync, rawBytes);
+    }
+
+    await Future<void>.delayed(const Duration(milliseconds: 16));
+    return _processAvatarBytesSync(rawBytes);
+  }
+}
+
+Uint8List _processAvatarBytesSync(Uint8List rawBytes) {
+  final decoded = img.decodeImage(rawBytes);
+  if (decoded == null) {
+    throw ArgumentError('Unsupported or corrupted image format.');
+  }
+
+  // 1. Normalize smartphone EXIF rotation
+  img.Image working = img.bakeOrientation(decoded);
+
+  // 2. Center-crop to 1:1 square so circular avatars never stretch or store wasted edges
+  final side = math.min(working.width, working.height);
+  if (working.width != working.height) {
+    final offsetX = (working.width - side) ~/ 2;
+    final offsetY = (working.height - side) ~/ 2;
+    working = img.copyCrop(
+      working,
+      x: offsetX,
+      y: offsetY,
+      width: side,
+      height: side,
+    );
+  }
+
+  // 3. Downscale to max 320x320 px (never upscale small images)
+  if (working.width > ImageProcessingService.avatarDimension) {
+    working = img.copyResize(
+      working,
+      width: ImageProcessingService.avatarDimension,
+      height: ImageProcessingService.avatarDimension,
+      interpolation: img.Interpolation.linear,
+    );
+  }
+
+  // Ensure 3-channel RGB for clean JPEG encoding (flatten alpha over white)
+  if (working.numChannels != 3) {
+    final rgb = img.Image(width: working.width, height: working.height);
+    for (int y = 0; y < working.height; y++) {
+      for (int x = 0; x < working.width; x++) {
+        final p = working.getPixel(x, y);
+        final a = working.numChannels == 4 ? (p.a / 255.0).clamp(0.0, 1.0) : 1.0;
+        final inv = 1.0 - a;
+        rgb.setPixelRgb(
+          x,
+          y,
+          (p.r * a + 255 * inv).round().clamp(0, 255),
+          (p.g * a + 255 * inv).round().clamp(0, 255),
+          (p.b * a + 255 * inv).round().clamp(0, 255),
+        );
+      }
+    }
+    working = rgb;
+  }
+
+  // 4. Compress JPEG (~15-35 KB typical; step down slightly if > 45 KB)
+  Uint8List encoded = Uint8List.fromList(
+    img.encodeJpg(working, quality: ImageProcessingService.defaultJpegQuality),
+  );
+  if (encoded.lengthInBytes > ImageProcessingService._softMaxAvatarBytes) {
+    encoded = Uint8List.fromList(
+      img.encodeJpg(working, quality: 62),
+    );
+  }
+  return encoded;
 }
 
 Uint8List _processBytesSync(Uint8List rawBytes) {

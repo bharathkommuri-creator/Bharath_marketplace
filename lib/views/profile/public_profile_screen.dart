@@ -29,7 +29,7 @@ class PublicProfileScreen extends StatelessWidget {
     final userListings = marketplace.userListings(userId)
         .where((l) => l.status == ListingStatus.active)
         .toList();
-    final currency = NumberFormat.currency(symbol: '\$', decimalDigits: 0);
+    final currency = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
 
     final roleLabel = role == UserRole.serviceProvider
         ? 'Service Provider'
@@ -127,16 +127,27 @@ class PublicProfileScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 12,
+                    runSpacing: 6,
                     children: [
-                      Icon(Icons.verified_rounded, color: AppTheme.primaryGreen, size: 15),
-                      SizedBox(width: 4),
-                      Text('ID Verified', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppTheme.primaryGreen)),
-                      SizedBox(width: 12),
-                      Icon(Icons.shield_rounded, color: Color(0xFF2563EB), size: 15),
-                      SizedBox(width: 4),
-                      Text('Escrow Protected', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Color(0xFF2563EB))),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.connect_without_contact_rounded, color: AppTheme.primaryGreen, size: 15),
+                          SizedBox(width: 4),
+                          Text('Direct P2P Member', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: AppTheme.primaryGreen)),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.phone_in_talk_rounded, color: Color(0xFF2563EB), size: 15),
+                          SizedBox(width: 4),
+                          Text('Verify with Host Directly', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: Color(0xFF2563EB))),
+                        ],
+                      ),
                     ],
                   ),
                 ],

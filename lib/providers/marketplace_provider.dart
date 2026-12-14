@@ -12,10 +12,39 @@ const _uuid = Uuid();
 /// Page size for feed pagination — keeps initial loads fast at scale.
 const _pageSize = 20;
 
+enum ListingSortOption {
+  datePublished,
+  relevance,
+  priceLowToHigh,
+  priceHighToLow,
+  discountHighToLow,
+  upcomingEventDate,
+}
+
+extension ListingSortOptionExtension on ListingSortOption {
+  String get label {
+    switch (this) {
+      case ListingSortOption.datePublished:
+        return 'Date Published';
+      case ListingSortOption.relevance:
+        return 'Relevance';
+      case ListingSortOption.priceLowToHigh:
+        return 'Price: Low to High';
+      case ListingSortOption.priceHighToLow:
+        return 'Price: High to Low';
+      case ListingSortOption.discountHighToLow:
+        return 'Discount: High to Low';
+      case ListingSortOption.upcomingEventDate:
+        return 'Event Date: Soonest First';
+    }
+  }
+}
+
 class MarketplaceProvider extends ChangeNotifier {
   List<ResaleListing> _listings = [];
   String _selectedCategory = 'All';
   String _searchQuery = '';
+  ListingSortOption _sortOption = ListingSortOption.datePublished;
   bool _isLoading = false;
   bool _isLoadingMore = false;
   bool _hasMore = true;
@@ -31,6 +60,7 @@ class MarketplaceProvider extends ChangeNotifier {
   List<ResaleListing> get allListings => _listings;
   String get selectedCategory => _selectedCategory;
   String get searchQuery => _searchQuery;
+  ListingSortOption get sortOption => _sortOption;
   bool get isLoading => _isLoading;
   bool get isLoadingMore => _isLoadingMore;
   bool get hasMore => _hasMore;
@@ -256,6 +286,9 @@ class MarketplaceProvider extends ChangeNotifier {
   void selectCategory(String category) {
     if (_selectedCategory == category) return;
     _selectedCategory = category;
+    if (_selectedCategory == 'All') {
+      _sortOption = ListingSortOption.datePublished;
+    }
     notifyListeners();
     onUserCategoryChanged?.call(_selectedCategory);
   }
@@ -266,6 +299,15 @@ class MarketplaceProvider extends ChangeNotifier {
     final normalized = categories.contains(category) ? category : 'All';
     if (_selectedCategory == normalized) return;
     _selectedCategory = normalized;
+    if (_selectedCategory == 'All') {
+      _sortOption = ListingSortOption.datePublished;
+    }
+    notifyListeners();
+  }
+
+  void setSortOption(ListingSortOption option) {
+    if (_sortOption == option) return;
+    _sortOption = option;
     notifyListeners();
   }
 
@@ -274,8 +316,106 @@ class MarketplaceProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Pure sorting helper for listing feeds (also used by unit tests).
+  static List<ResaleListing> sortListings(
+    List<ResaleListing> input,
+    ListingSortOption sortOption, {
+    String searchQuery = '',
+    LocationItem? userLocation,
+    DateTime? now,
+  }) {
+    final items = List<ResaleListing>.from(input);
+    final refNow = now ?? DateTime.now();
+    final todayStart = DateTime(refNow.year, refNow.month, refNow.day);
+
+    switch (sortOption) {
+      case ListingSortOption.datePublished:
+        items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+      case ListingSortOption.relevance:
+        final q = searchQuery.trim().toLowerCase();
+        final cityLower = userLocation?.city.toLowerCase() ?? '';
+        final stateLower = userLocation?.state.toLowerCase() ?? '';
+
+        double score(ResaleListing l) {
+          double s = 0;
+          if (q.isNotEmpty) {
+            final titleLower = l.booking.title.toLowerCase();
+            final locLower = l.booking.location.toLowerCase();
+            final provLower = l.booking.providerName.toLowerCase();
+            if (titleLower.startsWith(q)) {
+              s += 60;
+            } else if (titleLower.contains(q)) {
+              s += 40;
+            }
+            if (locLower.contains(q)) s += 20;
+            if (provLower.contains(q)) s += 15;
+          }
+          if (cityLower.isNotEmpty &&
+              l.booking.location.toLowerCase().contains(cityLower)) {
+            s += 25;
+          } else if (stateLower.isNotEmpty &&
+              l.booking.location.toLowerCase().contains(stateLower)) {
+            s += 10;
+          }
+          // Reward higher discount & upcoming dates
+          s += l.discountPercentage * 0.5;
+          if (!l.booking.eventDate.isBefore(todayStart)) {
+            s += 15;
+          }
+          // Small freshness boost (up to +10 for listings posted within 10 days)
+          final ageDays = refNow.difference(l.createdAt).inHours / 24.0;
+          if (ageDays < 10) {
+            s += (10 - ageDays).clamp(0, 10);
+          }
+          return s;
+        }
+
+        items.sort((a, b) {
+          final cmp = score(b).compareTo(score(a));
+          if (cmp != 0) return cmp;
+          return b.createdAt.compareTo(a.createdAt);
+        });
+        break;
+      case ListingSortOption.priceLowToHigh:
+        items.sort((a, b) {
+          final cmp = a.resalePrice.compareTo(b.resalePrice);
+          return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
+        });
+        break;
+      case ListingSortOption.priceHighToLow:
+        items.sort((a, b) {
+          final cmp = b.resalePrice.compareTo(a.resalePrice);
+          return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
+        });
+        break;
+      case ListingSortOption.discountHighToLow:
+        items.sort((a, b) {
+          final cmp = b.discountPercentage.compareTo(a.discountPercentage);
+          if (cmp != 0) return cmp;
+          final saveCmp = b.buyerSavings.compareTo(a.buyerSavings);
+          return saveCmp != 0 ? saveCmp : b.createdAt.compareTo(a.createdAt);
+        });
+        break;
+      case ListingSortOption.upcomingEventDate:
+        items.sort((a, b) {
+          final aPast = a.booking.eventDate.isBefore(todayStart);
+          final bPast = b.booking.eventDate.isBefore(todayStart);
+          if (aPast != bPast) return aPast ? 1 : -1;
+          if (!aPast) {
+            final cmp = a.booking.eventDate.compareTo(b.booking.eventDate);
+            return cmp != 0 ? cmp : b.createdAt.compareTo(a.createdAt);
+          }
+          // Both past: most recently past first
+          return b.booking.eventDate.compareTo(a.booking.eventDate);
+        });
+        break;
+    }
+    return items;
+  }
+
   List<ResaleListing> get filteredListings {
-    return _listings.where((listing) {
+    final filtered = _listings.where((listing) {
       final matchesCategory = _selectedCategory == 'All' ||
           listing.booking.category == _selectedCategory;
       final matchesSearch = _searchQuery.isEmpty ||
@@ -291,6 +431,17 @@ class MarketplaceProvider extends ChangeNotifier {
               .contains(_userLocation.state.toLowerCase());
       return matchesCategory && matchesSearch && matchesLocation;
     }).toList();
+
+    final effectiveSort = _selectedCategory == 'All'
+        ? ListingSortOption.datePublished
+        : _sortOption;
+
+    return sortListings(
+      filtered,
+      effectiveSort,
+      searchQuery: _searchQuery,
+      userLocation: _userLocation,
+    );
   }
 
   /// Recommended listings matching user location.
