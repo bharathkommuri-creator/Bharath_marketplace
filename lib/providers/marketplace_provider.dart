@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +12,27 @@ const _uuid = Uuid();
 
 /// Page size for feed pagination — keeps initial loads fast at scale.
 const _pageSize = 20;
+
+/// Seller traction counters for a single listing in My Ads.
+class ListingStats {
+  final int views;
+  final int chats;
+
+  const ListingStats({this.views = 0, this.chats = 0});
+
+  String get viewsLabel => formatViewsLabel(views);
+  String get chatsLabel => formatChatsLabel(chats);
+
+  static String formatViewsLabel(int count) {
+    final safe = count < 0 ? 0 : count;
+    return safe == 1 ? '1 view' : '$safe views';
+  }
+
+  static String formatChatsLabel(int count) {
+    final safe = count < 0 ? 0 : count;
+    return safe == 1 ? '1 chat' : '$safe chats';
+  }
+}
 
 enum ListingSortOption {
   datePublished,
@@ -41,7 +63,18 @@ extension ListingSortOptionExtension on ListingSortOption {
 }
 
 class MarketplaceProvider extends ChangeNotifier {
+  /// Fixed UTC offset for Indian Standard Time (`Asia/Kolkata`, UTC+5:30).
+  static const Duration istUtcOffset = Duration(hours: 5, minutes: 30);
+
+  /// Session-level deduplication tracker so opening the same listing multiple
+  /// times in one app session increments `view_count` at most once.
+  static final Set<String> _sessionViewedListingIds = <String>{};
+
   List<ResaleListing> _listings = [];
+  List<ResaleListing> _myListings = [];
+  final Map<String, ResaleListing> _directListingCache = {};
+  Map<String, ListingStats> _myListingStats = const {};
+  bool _isLoadingMyListings = false;
   String _selectedCategory = 'All';
   String _searchQuery = '';
   ListingSortOption _sortOption = ListingSortOption.datePublished;
@@ -53,11 +86,197 @@ class MarketplaceProvider extends ChangeNotifier {
   LocationItem _userLocation = LocationService.defaultLocation;
   bool _isAllLocations = true; // By default, show All India across the country
   bool _isDetectingLocation = false;
+  Set<String> _blockedSellerIds = const <String>{};
 
   List<String> get categories =>
       ['All', 'Hotels', 'Venues', 'Photography', 'Catering', 'Gyms', 'Events', 'Others'];
 
   List<ResaleListing> get allListings => _listings;
+  bool get isLoadingMyListings => _isLoadingMyListings;
+  Map<String, ListingStats> get myListingStats => _myListingStats;
+  ListingStats statsForListing(String listingId) =>
+      _myListingStats[listingId] ?? const ListingStats();
+
+  // ---------------------------------------------------------------------------
+  // IST (Asia/Kolkata, UTC+5:30) Date Boundary Helpers
+  // ---------------------------------------------------------------------------
+
+  /// Returns today's calendar date in IST (`Asia/Kolkata`, UTC+5:30) as a
+  /// midnight UTC date-only object (`DateTime.utc(yyyy, mm, dd)`).
+  static DateTime todayIstDate({DateTime? now}) {
+    final istNow = (now ?? DateTime.now()).toUtc().add(istUtcOffset);
+    return DateTime.utc(istNow.year, istNow.month, istNow.day);
+  }
+
+  /// Formats today's IST calendar date as `'YYYY-MM-DD'`.
+  static String todayIstDateIso({DateTime? now}) {
+    final d = todayIstDate(now: now);
+    final mm = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$mm-$dd';
+  }
+
+  /// Formats start-of-day midnight IST (`'YYYY-MM-DDT00:00:00+05:30'`) for
+  /// `TIMESTAMPTZ` / `DATE` PostgREST `.gte('event_date', ...)` queries.
+  static String todayIstCutoffIso({DateTime? now}) {
+    return '${todayIstDateIso(now: now)}T00:00:00+05:30';
+  }
+
+  /// Extracts the intended IST calendar date from [eventDate] (`DateTime.utc(y, m, d)`).
+  static DateTime eventIstCalendarDate(DateTime eventDate) {
+    if (eventDate.isUtc) {
+      final ist = eventDate.add(istUtcOffset);
+      return DateTime.utc(ist.year, ist.month, ist.day);
+    }
+    return DateTime.utc(eventDate.year, eventDate.month, eventDate.day);
+  }
+
+  /// Returns `true` strictly when [eventDate]'s calendar day is before today's
+  /// calendar day in IST — keeping today's bookings live until 11:59:59 PM IST.
+  static bool isExpiredInIst(DateTime eventDate, {DateTime? now}) {
+    return eventIstCalendarDate(eventDate).isBefore(todayIstDate(now: now));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Listing View Session Guard & Seller Stats Helpers
+  // ---------------------------------------------------------------------------
+
+  @visibleForTesting
+  static void resetSessionViewedListingsForTest() {
+    _sessionViewedListingIds.clear();
+  }
+
+  /// Pure eligibility check for recording a listing view:
+  /// - skips blank listing IDs,
+  /// - skips self-views when [currentUserId] matches [sellerId],
+  /// - skips repeat opens within the same session ([viewedIds]).
+  static bool shouldRecordListingView({
+    required String listingId,
+    required String sellerId,
+    String? currentUserId,
+    Set<String>? viewedIds,
+  }) {
+    final cleanListingId = listingId.trim();
+    if (cleanListingId.isEmpty) return false;
+
+    final cleanViewer = currentUserId?.trim() ?? '';
+    final cleanSeller = sellerId.trim();
+    if (cleanViewer.isNotEmpty &&
+        cleanSeller.isNotEmpty &&
+        cleanViewer == cleanSeller) {
+      return false;
+    }
+
+    final tracker = viewedIds ?? _sessionViewedListingIds;
+    if (tracker.contains(cleanListingId)) {
+      return false;
+    }
+    tracker.add(cleanListingId);
+    return true;
+  }
+
+  /// Fire-and-forget call to `public.increment_listing_view` (at most once per
+  /// listing per app session, skipping seller self-views).
+  Future<void> recordListingViewIfEligible({
+    required String listingId,
+    required String sellerId,
+    String? currentUserId,
+  }) async {
+    final shouldFire = shouldRecordListingView(
+      listingId: listingId,
+      sellerId: sellerId,
+      currentUserId: currentUserId,
+    );
+    if (!shouldFire) return;
+
+    try {
+      await Supabase.instance.client.rpc(
+        'increment_listing_view',
+        params: {'p_listing_id': listingId.trim()},
+      );
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] increment_listing_view skipped: $e');
+    }
+  }
+
+  /// Fetches view & distinct chat thread counts for the authenticated seller's
+  /// listings via `public.get_my_listing_stats()`.
+  Future<void> loadMyListingStats() async {
+    if (_isGuestSession()) {
+      if (_myListingStats.isNotEmpty) {
+        _myListingStats = const {};
+        notifyListeners();
+      }
+      return;
+    }
+
+    try {
+      final dynamic raw =
+          await Supabase.instance.client.rpc('get_my_listing_stats');
+      if (raw is List) {
+        final next = <String, ListingStats>{};
+        for (final item in raw) {
+          if (item is Map) {
+            final id = item['listing_id']?.toString() ?? '';
+            if (id.isEmpty) continue;
+            final views = (item['view_count'] as num?)?.toInt() ?? 0;
+            final chats = (item['chat_count'] as num?)?.toInt() ?? 0;
+            next[id] = ListingStats(views: views, chats: chats);
+          }
+        }
+        _myListingStats = Map<String, ListingStats>.unmodifiable(next);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] loadMyListingStats skipped: $e');
+    }
+  }
+
+  /// Loads ALL listings owned by [sellerId] without any IST expiry cutoff so
+  /// sellers continue seeing past-date bookings in My Ads.
+  Future<void> loadMyListings(String sellerId) async {
+    final cleanSellerId = sellerId.trim();
+    if (cleanSellerId.isEmpty || _isGuestSession()) return;
+
+    _isLoadingMyListings = true;
+    notifyListeners();
+
+    try {
+      List<dynamic> rows;
+      try {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectColumns)
+            .eq('seller_id', cleanSellerId)
+            .order('created_at', ascending: false);
+      } catch (_) {
+        rows = await Supabase.instance.client
+            .from('resale_listings')
+            .select(_listingSelectFallbackColumns)
+            .eq('seller_id', cleanSellerId)
+            .order('created_at', ascending: false);
+      }
+      _myListings = _parseRows(rows);
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] loadMyListings error: $e');
+    } finally {
+      _isLoadingMyListings = false;
+      notifyListeners();
+    }
+  }
+
+  /// Clears seller-scoped listings, stats, and unmasked direct caches on logout.
+  void clearSellerState() {
+    final hadData = _myListings.isNotEmpty ||
+        _myListingStats.isNotEmpty ||
+        _directListingCache.isNotEmpty;
+    _myListings = [];
+    _myListingStats = const {};
+    _directListingCache.clear();
+    if (hadData) {
+      notifyListeners();
+    }
+  }
   String get selectedCategory => _selectedCategory;
   String get searchQuery => _searchQuery;
   ListingSortOption get sortOption => _sortOption;
@@ -68,6 +287,14 @@ class MarketplaceProvider extends ChangeNotifier {
   LocationItem get userLocation => _userLocation;
   bool get isAllLocations => _isAllLocations;
   bool get isDetectingLocation => _isDetectingLocation;
+  Set<String> get blockedSellerIds => _blockedSellerIds;
+
+  /// Updates the active blocked seller IDs for instant feed filtering.
+  void setBlockedSellerIds(Set<String> ids) {
+    if (setEquals(_blockedSellerIds, ids)) return;
+    _blockedSellerIds = Set<String>.unmodifiable(ids);
+    notifyListeners();
+  }
 
   MarketplaceProvider() {
     loadListings();
@@ -182,17 +409,20 @@ class MarketplaceProvider extends ChangeNotifier {
   /// Queries guest-safe `public_resale_listings` when logged out (falling back
   /// to `resale_listings` if the view has not been created yet), and queries
   /// `resale_listings` with seller profile join when authenticated.
+  /// Filters out listings whose `event_date` is before today in IST.
   Future<List<dynamic>> _fetchListingRows({
     required int start,
     required int end,
   }) async {
     final isGuest = _isGuestSession();
+    final todayIstCutoff = todayIstCutoffIso();
     if (isGuest) {
       try {
         return await Supabase.instance.client
             .from('public_resale_listings')
             .select(_guestListingSelectColumns)
             .eq('status', 'listed')
+            .gte('event_date', todayIstCutoff)
             .order('created_at', ascending: false)
             .range(start, end);
       } catch (viewErr) {
@@ -205,6 +435,7 @@ class MarketplaceProvider extends ChangeNotifier {
           .from('resale_listings')
           .select(_listingSelectColumns)
           .eq('status', 'listed')
+          .gte('event_date', todayIstCutoff)
           .order('created_at', ascending: false)
           .range(start, end);
     } catch (colErr) {
@@ -213,6 +444,7 @@ class MarketplaceProvider extends ChangeNotifier {
           .from('resale_listings')
           .select(_listingSelectFallbackColumns)
           .eq('status', 'listed')
+          .gte('event_date', todayIstCutoff)
           .order('created_at', ascending: false)
           .range(start, end);
     }
@@ -323,6 +555,19 @@ class MarketplaceProvider extends ChangeNotifier {
       }
       return l;
     }).toList();
+    _myListings = _myListings.map((l) {
+      if (l.sellerId == sellerId && l.sellerName != name) {
+        changed = true;
+        return l.copyWith(sellerName: name);
+      }
+      return l;
+    }).toList();
+    for (final entry in _directListingCache.entries.toList()) {
+      if (entry.value.sellerId == sellerId && entry.value.sellerName != name) {
+        changed = true;
+        _directListingCache[entry.key] = entry.value.copyWith(sellerName: name);
+      }
+    }
     if (changed) notifyListeners();
   }
 
@@ -430,7 +675,16 @@ class MarketplaceProvider extends ChangeNotifier {
   }
 
   List<ResaleListing> get filteredListings {
+    final nowUtc = DateTime.now().toUtc();
     final filtered = _listings.where((listing) {
+      if (isExpiredInIst(listing.booking.eventDate, now: nowUtc)) {
+        return false;
+      }
+      if (_blockedSellerIds.isNotEmpty &&
+          listing.sellerId.isNotEmpty &&
+          _blockedSellerIds.contains(listing.sellerId)) {
+        return false;
+      }
       final matchesCategory = _selectedCategory == 'All' ||
           listing.booking.category == _selectedCategory;
       final matchesSearch = _searchQuery.isEmpty ||
@@ -461,9 +715,12 @@ class MarketplaceProvider extends ChangeNotifier {
 
   /// Recommended listings matching user location.
   List<ResaleListing> get locationRecommendedListings {
+    final nowUtc = DateTime.now().toUtc();
     final cityLower = _userLocation.city.toLowerCase();
     final stateLower = _userLocation.state.toLowerCase();
     return _listings.where((l) {
+      if (isExpiredInIst(l.booking.eventDate, now: nowUtc)) return false;
+      if (_blockedSellerIds.contains(l.sellerId)) return false;
       final locLower = l.booking.location.toLowerCase();
       return locLower.contains(cityLower) || locLower.contains(stateLower);
     }).toList();
@@ -471,16 +728,25 @@ class MarketplaceProvider extends ChangeNotifier {
 
   /// Listings from other regions (for discovery).
   List<ResaleListing> get otherRegionListings {
+    final nowUtc = DateTime.now().toUtc();
     final cityLower = _userLocation.city.toLowerCase();
     final stateLower = _userLocation.state.toLowerCase();
     return _listings.where((l) {
+      if (isExpiredInIst(l.booking.eventDate, now: nowUtc)) return false;
+      if (_blockedSellerIds.contains(l.sellerId)) return false;
       final locLower = l.booking.location.toLowerCase();
       return !locLower.contains(cityLower) && !locLower.contains(stateLower);
     }).toList();
   }
 
   List<ResaleListing> get highSavingsDeals {
-    return _listings.where((l) => l.discountPercentage >= 35).toList();
+    final nowUtc = DateTime.now().toUtc();
+    return _listings
+        .where((l) =>
+            !isExpiredInIst(l.booking.eventDate, now: nowUtc) &&
+            !_blockedSellerIds.contains(l.sellerId) &&
+            l.discountPercentage >= 35)
+        .toList();
   }
 
   // ---------------------------------------------------------------------------
@@ -633,6 +899,8 @@ class MarketplaceProvider extends ChangeNotifier {
     );
 
     _listings.insert(0, newListing);
+    _myListings.removeWhere((l) => l.id == newListing.id);
+    _myListings.insert(0, newListing);
     notifyListeners();
     return newListing;
   }
@@ -790,8 +1058,12 @@ class MarketplaceProvider extends ChangeNotifier {
 
     // Update in local in-memory listings
     final idx = _listings.indexWhere((l) => l.id == listingId);
-    final sellerName = idx >= 0 ? _listings[idx].sellerName : 'Verified Seller';
-    final createdAt = idx >= 0 ? _listings[idx].createdAt : DateTime.now();
+    final myIdx = _myListings.indexWhere((l) => l.id == listingId);
+    final existingRef = idx >= 0
+        ? _listings[idx]
+        : (myIdx >= 0 ? _myListings[myIdx] : _directListingCache[listingId]);
+    final sellerName = existingRef?.sellerName ?? 'Verified Seller';
+    final createdAt = existingRef?.createdAt ?? DateTime.now();
 
     final updatedBooking = Booking(
       id: 'b-$listingId',
@@ -824,10 +1096,21 @@ class MarketplaceProvider extends ChangeNotifier {
       createdAt: createdAt,
     );
 
-    if (idx >= 0) {
+    if (isExpiredInIst(updatedBooking.eventDate)) {
+      _listings.removeWhere((l) => l.id == listingId);
+    } else if (idx >= 0) {
       _listings[idx] = updatedListing;
     } else {
       _listings.insert(0, updatedListing);
+    }
+
+    if (myIdx >= 0) {
+      _myListings[myIdx] = updatedListing;
+    } else {
+      _myListings.insert(0, updatedListing);
+    }
+    if (_directListingCache.containsKey(listingId)) {
+      _directListingCache[listingId] = updatedListing;
     }
 
     notifyListeners();
@@ -845,7 +1128,9 @@ class MarketplaceProvider extends ChangeNotifier {
     List<String> imageUrls = const [],
   }) async {
     try {
-      final existing = _listings.where((l) => l.id == listingId).firstOrNull;
+      final existing = _listings.where((l) => l.id == listingId).firstOrNull ??
+          _myListings.where((l) => l.id == listingId).firstOrNull ??
+          _directListingCache[listingId];
       final urlsToDelete = <String>{
         if (imageUrl != null && imageUrl.isNotEmpty) imageUrl,
         ...imageUrls,
@@ -861,6 +1146,13 @@ class MarketplaceProvider extends ChangeNotifier {
 
       // 2. Remove from local in-memory listings
       _listings.removeWhere((l) => l.id == listingId);
+      _myListings.removeWhere((l) => l.id == listingId);
+      _directListingCache.remove(listingId);
+      if (_myListingStats.containsKey(listingId)) {
+        final nextStats = Map<String, ListingStats>.from(_myListingStats)
+          ..remove(listingId);
+        _myListingStats = Map<String, ListingStats>.unmodifiable(nextStats);
+      }
 
       // 3. Remove all listing photos from storage bucket
       if (urlsToDelete.isNotEmpty) {
@@ -947,17 +1239,40 @@ class MarketplaceProvider extends ChangeNotifier {
     }
   }
 
-  /// Returns listings created by a specific seller.
+  /// Returns all listings created by [userId], including past-date/expired
+  /// listings loaded via [loadMyListings] that are hidden from the public feed.
   List<ResaleListing> userListings(String userId) {
-    return _listings.where((l) => l.sellerId == userId).toList();
+    final byId = <String, ResaleListing>{};
+    for (final l in _myListings) {
+      if (l.sellerId == userId) {
+        byId[l.id] = l;
+      }
+    }
+    for (final l in _listings) {
+      if (l.sellerId == userId) {
+        byId[l.id] = l;
+      }
+    }
+    final combined = byId.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return combined;
+  }
+
+  /// Looks up a listing in any in-memory cache (feed, My Ads, or direct fetch).
+  ResaleListing? findCachedListingById(String id) {
+    return _listings.where((l) => l.id == id).firstOrNull ??
+        _myListings.where((l) => l.id == id).firstOrNull ??
+        _directListingCache[id];
   }
 
   /// Finds a listing in local memory or fetches it directly from Supabase by ID.
+  /// Unfiltered by expiry so deep links and ChatDetailScreen (Pinned Listing
+  /// Mini-Card & Past-Date Notice Pill) continue working for past-date bookings.
   /// If the cached copy was loaded during a guest session (`sellerId` masked)
   /// and the user is now signed in, re-fetches the unmasked row automatically.
   Future<ResaleListing?> getOrFetchListing(String id) async {
     final isGuest = _isGuestSession();
-    final local = _listings.where((l) => l.id == id).firstOrNull;
+    final local = findCachedListingById(id);
     if (local != null && (isGuest || local.sellerId.isNotEmpty)) {
       return local;
     }
@@ -989,12 +1304,14 @@ class MarketplaceProvider extends ChangeNotifier {
       final parsed = _parseRows(rows);
       if (parsed.isNotEmpty) {
         final fetched = parsed.first;
+        _directListingCache[fetched.id] = fetched;
         final existingIdx = _listings.indexWhere((l) => l.id == fetched.id);
         if (existingIdx >= 0) {
           _listings[existingIdx] = fetched;
           notifyListeners();
-        } else {
+        } else if (!isExpiredInIst(fetched.booking.eventDate)) {
           _listings.add(fetched);
+          notifyListeners();
         }
         return fetched;
       }

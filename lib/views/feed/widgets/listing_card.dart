@@ -19,6 +19,73 @@ class ListingCard extends StatefulWidget {
 class _ListingCardState extends State<ListingCard> {
   bool _isHovered = false;
 
+  _UrgencyBadgeInfo _resolveUrgency(DateTime eventDate) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final localEvent = eventDate.toLocal();
+    final eventDay = DateTime(localEvent.year, localEvent.month, localEvent.day);
+    final daysAway = eventDay.difference(today).inDays;
+
+    if (daysAway < 0) {
+      return const _UrgencyBadgeInfo(
+        label: 'Passed',
+        bgColor: Color(0xFFF1F5F9),
+        fgColor: Color(0xFF64748B),
+        borderColor: Color(0xFFCBD5E1),
+        icon: Icons.event_busy_rounded,
+      );
+    }
+    if (daysAway <= 1) {
+      return _UrgencyBadgeInfo(
+        label: daysAway == 0 ? 'Today' : 'Tomorrow',
+        bgColor: const Color(0xFFFEE2E2),
+        fgColor: const Color(0xFFB91C1C),
+        borderColor: const Color(0xFFFECACA),
+        icon: Icons.bolt_rounded,
+      );
+    }
+    if (daysAway <= 7) {
+      return _UrgencyBadgeInfo(
+        label: 'In $daysAway days',
+        bgColor: const Color(0xFFFEF3C7),
+        fgColor: const Color(0xFFB45309),
+        borderColor: const Color(0xFFFDE68A),
+        icon: Icons.schedule_rounded,
+      );
+    }
+    return _UrgencyBadgeInfo(
+      label: 'In $daysAway days',
+      bgColor: AppTheme.lightMintBg,
+      fgColor: AppTheme.darkForest,
+      borderColor: const Color(0xFFBBF7D0),
+      icon: Icons.schedule_rounded,
+    );
+  }
+
+  String? _resolveFreshness(DateTime createdAt) {
+    final now = DateTime.now();
+    final localCreated = createdAt.toLocal();
+    final diff = now.difference(localCreated);
+    if (diff.isNegative || diff.inMinutes < 60) {
+      return 'Just now';
+    }
+    final today = DateTime(now.year, now.month, now.day);
+    final createdDay =
+        DateTime(localCreated.year, localCreated.month, localCreated.day);
+    final dayDiff = today.difference(createdDay).inDays;
+
+    if (diff.inHours < 24) {
+      return '${diff.inHours}h ago';
+    }
+    if (dayDiff == 0) {
+      return 'New Today';
+    }
+    if (dayDiff <= 7) {
+      return '${dayDiff}d ago';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final listing = widget.listing;
@@ -27,6 +94,8 @@ class _ListingCardState extends State<ListingCard> {
     final currencyFormatter = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
     final isMobile = MediaQuery.of(context).size.width < 600;
     final imageHeight = isMobile ? 115.0 : 140.0;
+    final urgency = _resolveUrgency(listing.booking.eventDate);
+    final freshness = _resolveFreshness(listing.createdAt);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -100,32 +169,124 @@ class _ListingCardState extends State<ListingCard> {
                     ),
                   ),
 
-                  // Discount Badge
+                  // Discount Badge + Smart Urgency Countdown Badge + Auto Top Deal Ribbon (30%+)
                   Positioned(
                     top: isMobile ? 6 : 10,
                     left: isMobile ? 6 : 10,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 9, vertical: isMobile ? 2.5 : 4),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryGreen,
-                        borderRadius: BorderRadius.circular(isMobile ? 6 : 8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.25),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 9, vertical: isMobile ? 2.5 : 4),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryGreen,
+                                borderRadius: BorderRadius.circular(isMobile ? 6 : 8),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.25),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Text(
+                                '-${listing.discountPercentage}%',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: isMobile ? 9.5 : 11,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: isMobile ? 5 : 7,
+                                vertical: isMobile ? 2 : 3.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: urgency.bgColor.withOpacity(0.95),
+                                borderRadius: BorderRadius.circular(isMobile ? 6 : 8),
+                                border: Border.all(color: urgency.borderColor),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.18),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 1.5),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    urgency.icon,
+                                    size: isMobile ? 9.5 : 11,
+                                    color: urgency.fgColor,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    urgency.label,
+                                    style: TextStyle(
+                                      color: urgency.fgColor,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: isMobile ? 8.5 : 10,
+                                      letterSpacing: 0.1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (listing.discountPercentage >= 30) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isMobile ? 5.5 : 7,
+                              vertical: isMobile ? 2 : 3,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                              ),
+                              borderRadius: BorderRadius.circular(isMobile ? 6 : 7),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.22),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1.5),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: isMobile ? 9.5 : 11,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 2.5),
+                                Text(
+                                  'Top Deal',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: isMobile ? 8.5 : 10,
+                                    letterSpacing: 0.15,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                      ),
-                      child: Text(
-                        '-${listing.discountPercentage}%',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: isMobile ? 9.5 : 11,
-                          letterSpacing: 0.2,
-                        ),
-                      ),
+                      ],
                     ),
                   ),
 
@@ -332,7 +493,7 @@ class _ListingCardState extends State<ListingCard> {
                     ),
                     SizedBox(height: isMobile ? 2 : 4),
 
-                    // Provider / Host
+                    // Provider / Host + Relative Freshness Pill
                     Row(
                       children: [
                         Icon(isGuest ? Icons.lock_outline_rounded : Icons.business_rounded, size: isMobile ? 11 : 13, color: AppTheme.textMuted),
@@ -345,6 +506,27 @@ class _ListingCardState extends State<ListingCard> {
                             style: TextStyle(fontSize: isMobile ? 10 : 11, color: AppTheme.textMuted),
                           ),
                         ),
+                        if (freshness != null) ...[
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isMobile ? 4.5 : 6,
+                              vertical: isMobile ? 1 : 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              freshness,
+                              style: TextStyle(
+                                fontSize: isMobile ? 8.5 : 9.5,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
 
@@ -398,5 +580,21 @@ class _ListingCardState extends State<ListingCard> {
       ),
     );
   }
+}
+
+class _UrgencyBadgeInfo {
+  final String label;
+  final Color bgColor;
+  final Color fgColor;
+  final Color borderColor;
+  final IconData icon;
+
+  const _UrgencyBadgeInfo({
+    required this.label,
+    required this.bgColor,
+    required this.fgColor,
+    required this.borderColor,
+    required this.icon,
+  });
 }
 

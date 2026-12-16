@@ -4,7 +4,9 @@ import '../../../providers/marketplace_provider.dart';
 import '../../../theme/app_theme.dart';
 
 class CategorySelector extends StatelessWidget {
-  const CategorySelector({super.key});
+  final Map<String, int>? categoryCounts;
+
+  const CategorySelector({super.key, this.categoryCounts});
 
   static IconData _getCategoryIcon(String category) {
     switch (category) {
@@ -41,12 +43,13 @@ class CategorySelector extends StatelessWidget {
         itemBuilder: (context, index) {
           final cat = marketplace.categories[index];
           final isSelected = cat == marketplace.selectedCategory;
+          final count = categoryCounts?[cat];
 
           return InkWell(
             onTap: () => marketplace.selectCategory(cat),
             borderRadius: BorderRadius.circular(22),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: isSelected ? AppTheme.primaryGreen : AppTheme.cardWhite,
                 borderRadius: BorderRadius.circular(22),
@@ -65,13 +68,14 @@ class CategorySelector extends StatelessWidget {
                     : [],
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     _getCategoryIcon(cat),
                     size: 18,
                     color: isSelected ? Colors.white : AppTheme.primaryGreen,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   Text(
                     cat,
                     style: TextStyle(
@@ -80,6 +84,26 @@ class CategorySelector extends StatelessWidget {
                       color: isSelected ? Colors.white : AppTheme.textDark,
                     ),
                   ),
+                  if (count != null) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Colors.white.withOpacity(0.22)
+                            : const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$count',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected ? Colors.white : AppTheme.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

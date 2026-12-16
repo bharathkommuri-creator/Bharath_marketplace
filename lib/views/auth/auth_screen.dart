@@ -326,7 +326,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                           Text(
-                            'Verified Booking Resale Marketplace',
+                            'Booking Transfer Marketplace',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 11,
                               color: AppTheme.textMuted,

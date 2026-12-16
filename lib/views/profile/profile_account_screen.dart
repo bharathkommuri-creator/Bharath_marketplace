@@ -7,9 +7,12 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/chat_notification_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/blocked_users_dialog.dart';
+import 'widgets/help_faq_dialog.dart';
 
 class ProfileAccountScreen extends StatefulWidget {
   const ProfileAccountScreen({super.key});
@@ -307,15 +310,17 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
             ),
           ],
         ),
-        content: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Text(
-              body,
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: AppTheme.textDark,
-                height: 1.55,
+        content: SelectionArea(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Text(
+                body,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: AppTheme.textDark,
+                  height: 1.55,
+                ),
               ),
             ),
           ),
@@ -1063,30 +1068,35 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
               ),
             ),
             const Divider(height: 1, indent: 56),
+            _buildBlockedUsersTile(context),
+            const Divider(height: 1, indent: 56),
             _buildSettingsTile(
               icon: Icons.help_outline_rounded,
               title: 'Help & Support',
               subtitle: 'FAQs, safety assistance & direct email support.',
-              onTap: () => _showAccountInfoDialog(
+              onTap: () => HelpFaqDialog.show(
                 context,
-                icon: Icons.help_outline_rounded,
-                title: 'Help & Support',
-                body:
-                    'Need help with an account issue, suspicious listing, or general question?\n\n'
-                    '• Support Email: support@resalehub.in\n'
-                    '• Website: https://resalehub.in\n'
-                    '• Report Listings: Open any listing and tap "Report Listing" to flag fake or misleading ads.\n'
-                    '• Delete Account: Use the "Delete Account" button on My Account at any time.',
-                secondaryLabel: 'Privacy Policy',
-                secondaryTarget: '/privacy.html',
-                actionLabel: 'Email Support',
-                actionTarget:
-                    'mailto:support@resalehub.in?subject=ResaleHub%20Support%20Request',
+                onOpenLink: (target) => _openExternalLink(context, target),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildBlockedUsersTile(BuildContext context) {
+    final blockProvider = Provider.of<BlockProvider?>(context);
+    final blockedCount = blockProvider?.blockedUserIds.length ?? 0;
+    final subtitle = blockedCount > 0
+        ? '$blockedCount blocked ${blockedCount == 1 ? 'member' : 'members'} — tap to manage or unblock.'
+        : "Manage members you've blocked from messaging you.";
+
+    return _buildSettingsTile(
+      icon: Icons.block_rounded,
+      title: 'Blocked Users',
+      subtitle: subtitle,
+      onTap: () => BlockedUsersDialog.show(context),
     );
   }
 

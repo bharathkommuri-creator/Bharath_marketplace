@@ -3,8 +3,11 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../models/profile.dart';
 import '../../models/resale_listing.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
+import '../common/block_user_dialog.dart';
 import '../detail/booking_detail_screen.dart';
 
 class PublicProfileScreen extends StatelessWidget {
@@ -23,12 +26,77 @@ class PublicProfileScreen extends StatelessWidget {
     this.memberSince,
   });
 
+  Future<void> _toggleBlockUser(
+    BuildContext context, {
+    required BlockProvider blockProvider,
+    required String currentUserId,
+    required bool currentlyBlocked,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (currentlyBlocked) {
+      final ok = await blockProvider.unblockUser(
+        userId,
+        currentUserId: currentUserId,
+      );
+      if (!context.mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? '$userName has been unblocked.'
+                : (blockProvider.lastError ?? 'Unable to unblock user.'),
+          ),
+          backgroundColor: ok ? AppTheme.primaryGreen : Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await BlockUserDialog.confirm(
+      context,
+      userName: userName,
+    );
+    if (!confirmed || !context.mounted) return;
+
+    final ok = await blockProvider.blockUser(
+      userId,
+      currentUserId: currentUserId,
+    );
+    if (!context.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '$userName has been blocked.'
+              : (blockProvider.lastError ?? 'Unable to block user.'),
+        ),
+        backgroundColor: ok ? AppTheme.darkForest : Colors.red.shade700,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = Provider.of<AuthProvider?>(context);
+    final blockProvider = Provider.of<BlockProvider?>(context);
+    final currentUserId = auth?.currentProfile?.id ?? '';
+    final canModerate = (auth?.isLoggedIn ?? false) &&
+        userId.trim().isNotEmpty &&
+        currentUserId.isNotEmpty &&
+        currentUserId != userId &&
+        blockProvider != null;
+    final isBlocked =
+        canModerate && blockProvider.isBlocked(userId);
+
     final marketplace = context.watch<MarketplaceProvider>();
-    final userListings = marketplace.userListings(userId)
-        .where((l) => l.status == ListingStatus.active)
-        .toList();
+    final userListings = isBlocked
+        ? <ResaleListing>[]
+        : marketplace
+            .userListings(userId)
+            .where((l) => l.status == ListingStatus.active)
+            .toList();
     final currency = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
 
     final roleLabel = role == UserRole.serviceProvider
@@ -63,6 +131,44 @@ class PublicProfileScreen extends StatelessWidget {
           'Member Profile',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppTheme.textDark),
         ),
+        actions: [
+          if (canModerate)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: TextButton.icon(
+                onPressed: () => _toggleBlockUser(
+                  context,
+                  blockProvider: blockProvider,
+                  currentUserId: currentUserId,
+                  currentlyBlocked: isBlocked,
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      isBlocked ? AppTheme.primaryGreen : Colors.red.shade700,
+                  backgroundColor:
+                      isBlocked ? AppTheme.lightMintBg : Colors.red.shade50,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: Icon(
+                  isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
+                  size: 16,
+                ),
+                label: Text(
+                  isBlocked ? 'Unblock User' : 'Block User',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -198,7 +304,63 @@ class PublicProfileScreen extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: 12),
-            if (userListings.isEmpty)
+            if (isBlocked)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.block_rounded,
+                      size: 40,
+                      color: Colors.red.shade600,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'You have blocked $userName',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Their listings and messages are hidden. Unblock them to view active listings again.',
+                      style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 14),
+                    OutlinedButton.icon(
+                      onPressed: () => _toggleBlockUser(
+                        context,
+                        blockProvider: blockProvider,
+                        currentUserId: currentUserId,
+                        currentlyBlocked: true,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primaryGreen,
+                        side: const BorderSide(color: AppTheme.primaryGreen),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.lock_open_rounded, size: 16),
+                      label: const Text(
+                        'Unblock User',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (userListings.isEmpty)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),

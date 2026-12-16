@@ -3,10 +3,13 @@ import 'package:provider/provider.dart';
 import '../../models/resale_listing.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/chat_notification_provider.dart';
 import '../../providers/marketplace_provider.dart';
+import '../../providers/navigation_provider.dart';
 import '../../services/chat_service.dart';
 import '../../theme/app_theme.dart';
+import '../common/empty_state_card.dart';
 import 'chat_detail_screen.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +18,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class _ChatThread {
   final String threadId;
   final String adId;
+  final String otherUserId;
   final String otherUserName; // buyer name for seller, seller name for buyer
   final String lastMessage;
   final DateTime lastMessageTime;
@@ -23,6 +27,7 @@ class _ChatThread {
   _ChatThread({
     required this.threadId,
     required this.adId,
+    required this.otherUserId,
     required this.otherUserName,
     required this.lastMessage,
     required this.lastMessageTime,
@@ -110,19 +115,50 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
       myListingIds: myListingIds.toList(),
     );
 
+    // Resolve seller_id for any thread whose listing is not in the currently cached page
+    final Map<String, String> adSellerMap = {
+      for (final l in allListings)
+        if (l.id.isNotEmpty && l.sellerId.isNotEmpty) l.id: l.sellerId,
+    };
+    final missingAdIds = rawThreads
+        .map((r) => r['ad_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty && !adSellerMap.containsKey(id))
+        .toSet()
+        .toList();
+    if (missingAdIds.isNotEmpty) {
+      try {
+        final adRows = await Supabase.instance.client
+            .from('resale_listings')
+            .select('id, seller_id')
+            .inFilter('id', missingAdIds);
+        for (final r in adRows) {
+          final id = r['id']?.toString() ?? '';
+          final sid = r['seller_id']?.toString() ?? '';
+          if (id.isNotEmpty && sid.isNotEmpty) {
+            adSellerMap[id] = sid;
+          }
+        }
+      } catch (_) {}
+    }
+
     // Collect all other user IDs across all threads to batch-fetch their names from Supabase profiles
     final Set<String> userIdsToFetch = {};
     for (final row in rawThreads) {
       final threadId = row['thread_id']?.toString() ?? '';
+      final adId = row['ad_id']?.toString() ?? '';
       final buyerId = row['buyer_id']?.toString() ??
           (threadId.contains('_') ? threadId.split('_').last : '');
       final senderId = row['sender_id']?.toString() ?? '';
+      final sellerId = adSellerMap[adId] ?? '';
 
       if (buyerId.isNotEmpty && buyerId != profile.id) {
         userIdsToFetch.add(buyerId);
       }
       if (senderId.isNotEmpty && senderId != profile.id) {
         userIdsToFetch.add(senderId);
+      }
+      if (sellerId.isNotEmpty && sellerId != profile.id) {
+        userIdsToFetch.add(sellerId);
       }
     }
 
@@ -171,10 +207,7 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
       final lastMsg = row['message']?.toString() ?? '';
       final ts = DateTime.tryParse(row['created_at']?.toString() ?? '') ?? DateTime.now();
 
-      ResaleListing? listing;
-      try {
-        listing = allListings.firstWhere((l) => l.id == adId);
-      } catch (_) {}
+      final ResaleListing? listing = marketplace.findCachedListingById(adId);
 
       // Am I the seller of this listing?
       final isMeSeller = (listing != null && listing.sellerId == profile.id) ||
@@ -218,9 +251,26 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
         }
       }
 
+      final rowSenderId = row['sender_id']?.toString() ?? '';
+      final resolvedSellerId =
+          (listing != null && listing.sellerId.isNotEmpty)
+              ? listing.sellerId
+              : (adSellerMap[adId] ?? '');
+      final String otherUserId;
+      if (isMeSeller) {
+        otherUserId = buyerId.isNotEmpty && buyerId != profile.id
+            ? buyerId
+            : (rowSenderId != profile.id ? rowSenderId : '');
+      } else {
+        otherUserId = resolvedSellerId.isNotEmpty
+            ? resolvedSellerId
+            : (rowSenderId != profile.id ? rowSenderId : '');
+      }
+
       return _ChatThread(
         threadId: threadId,
         adId: adId,
+        otherUserId: otherUserId,
         otherUserName: otherUser,
         lastMessage: lastMsg,
         lastMessageTime: ts,
@@ -353,6 +403,10 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final chatNotifications = context.watch<ChatNotificationProvider>();
+    final blockProvider = Provider.of<BlockProvider?>(context);
+    final visibleThreads = _threads
+        .where((t) => !(blockProvider?.isBlocked(t.otherUserId) ?? false))
+        .toList();
     final profile = auth.currentProfile;
     final isSeller = profile?.role == UserRole.seller ||
         profile?.role == UserRole.serviceProvider;
@@ -426,17 +480,17 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
                       strokeWidth: 2,
                     ),
                   )
-                : _threads.isEmpty
+                : visibleThreads.isEmpty
                     ? _buildEmptyState(isSeller)
                     : RefreshIndicator(
                         color: AppTheme.primaryGreen,
                         onRefresh: _loadThreads,
                         child: ListView.separated(
                           padding: const EdgeInsets.all(16),
-                          itemCount: _threads.length,
+                          itemCount: visibleThreads.length,
                           separatorBuilder: (_, __) => const SizedBox(height: 10),
                           itemBuilder: (context, index) {
-                            final thread = _threads[index];
+                            final thread = visibleThreads[index];
                             final unread = chatNotifications.unreadFor(thread.threadId);
 
                             return _buildThreadCard(context, thread, unread);
@@ -645,44 +699,20 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
   }
 
   Widget _buildEmptyState(bool isSeller) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryGreen.withOpacity(0.08),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.chat_bubble_outline_rounded,
-                size: 48,
-                color: AppTheme.primaryGreen,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              isSeller ? 'No Buyer Enquiries Yet' : 'No Conversations Yet',
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isSeller
-                  ? 'When a buyer messages you about your listing, their conversation will appear here — privately between you and them.'
-                  : 'Browse the marketplace and tap "Message Seller" on any listing to start a private conversation.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: AppTheme.textMuted, height: 1.4),
-            ),
-          ],
-        ),
-      ),
+    NavigationProvider? nav;
+    try {
+      nav = context.read<NavigationProvider>();
+    } catch (_) {}
+
+    return EmptyStateCard(
+      icon: Icons.chat_bubble_outline_rounded,
+      title: isSeller ? 'No Buyer Enquiries Yet' : 'No Conversations Yet',
+      subtitle: isSeller
+          ? 'When a buyer messages you about your listing, their conversation will appear here — privately between you and them.'
+          : 'Browse the marketplace and tap "Chat with Seller" on any booking to start a private conversation.',
+      primaryLabel: nav != null ? 'Explore Deals' : null,
+      primaryIcon: Icons.explore_outlined,
+      onPrimary: nav != null ? () => nav!.setTabIndex(0) : null,
     );
   }
 }

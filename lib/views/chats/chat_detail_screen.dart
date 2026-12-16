@@ -1,14 +1,20 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../models/profile.dart';
 import '../../models/resale_listing.dart';
 import '../../models/transfer_chat.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/chat_notification_provider.dart';
+import '../../providers/marketplace_provider.dart';
 import '../../providers/transfer_provider.dart';
 import '../../services/chat_service.dart';
 import '../../theme/app_theme.dart';
+import '../common/block_user_dialog.dart';
+import '../detail/booking_detail_screen.dart';
 
 /// Private 1-to-1 chat screen between a Buyer and a Seller.
 ///
@@ -34,9 +40,19 @@ class ChatDetailScreen extends StatefulWidget {
 }
 
 class _ChatDetailScreenState extends State<ChatDetailScreen> {
+  static const List<String> _icebreakers = [
+    'Hi, is this booking still available?',
+    'Does the host charge a name-change fee?',
+    'Can we do a 3-way call with reception?',
+    'Is the asking price negotiable?',
+  ];
+
   final TextEditingController _msgController = TextEditingController();
+  final FocusNode _msgFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   bool _isSending = false;
+  bool _showSafetyBanner = true;
+  bool _filterStarredOnly = false;
   final Set<String> _starredMessages = {};
   final Set<String> _deletedMessages = {};
 
@@ -57,8 +73,19 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
       context.read<ChatNotificationProvider>().setCurrentOpenThread(null);
     } catch (_) {}
     _msgController.dispose();
+    _msgFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _applyIcebreaker(String text) {
+    HapticFeedback.selectionClick();
+    _msgController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _msgFocusNode.requestFocus();
+    setState(() {});
   }
 
   void _scrollToBottom() {
@@ -77,25 +104,52 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
 
-    setState(() => _isSending = true);
+    final blockProvider = Provider.of<BlockProvider?>(context, listen: false);
+    final isBuyer = profile.id == widget.buyerId;
+    final otherUserId = isBuyer ? widget.listing.sellerId : widget.buyerId;
+    if (blockProvider != null && blockProvider.isBlocked(otherUserId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('You can no longer message this user.'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    final transferProvider = context.read<TransferProvider>();
+    final notifProvider = context.read<ChatNotificationProvider>();
+
+    setState(() {
+      _isSending = true;
+      _filterStarredOnly = false;
+    });
     _msgController.clear();
 
     try {
-      context.read<TransferProvider>().sendMessage(
+      await transferProvider.sendMessage(
         listingId: widget.listing.id,
         threadId: widget.threadId,
         buyerId: widget.buyerId,
         sender: profile,
         text: text,
       );
-      context.read<ChatNotificationProvider>().addActiveChat(widget.threadId);
+      if (mounted) {
+        notifProvider.addActiveChat(widget.threadId);
+      }
       _scrollToBottom();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        final friendly = BlockProvider.isRlsBlockedChatError(e)
+            ? 'You can no longer message this user.'
+            : 'Unable to send message right now. Please try again.';
+        messenger.showSnackBar(
           SnackBar(
-            content: Text('Failed to send message: $e'),
+            content: Text(friendly),
             backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
           ),
         );
       }
@@ -179,7 +233,20 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     if (profile == null) return const SizedBox.shrink();
 
     final isBuyer = profile.id == widget.buyerId;
-    final listing = widget.listing;
+    final allListings = context.watch<MarketplaceProvider>().allListings;
+    ResaleListing? resolvedListing;
+    for (final item in allListings) {
+      if (item.id == widget.listing.id) {
+        resolvedListing = item;
+        break;
+      }
+    }
+    resolvedListing ??=
+        widget.listing.id.trim().isNotEmpty ? widget.listing : null;
+    final listing = resolvedListing ?? widget.listing;
+    final otherUserId = isBuyer ? listing.sellerId : widget.buyerId;
+    final canBlockOtherUser =
+        otherUserId.trim().isNotEmpty && otherUserId != profile.id;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
@@ -232,17 +299,151 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
         ),
         actions: [
           IconButton(
+            key: const Key('chat_starred_filter_btn'),
+            tooltip: 'Filter starred messages',
+            onPressed: () =>
+                setState(() => _filterStarredOnly = !_filterStarredOnly),
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  _filterStarredOnly
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  color: _filterStarredOnly
+                      ? Colors.amber.shade600
+                      : AppTheme.textMuted,
+                ),
+                if (_starredMessages.isNotEmpty)
+                  Positioned(
+                    right: -5,
+                    top: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.shade600,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 15),
+                      child: Text(
+                        '${_starredMessages.length}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More options',
             icon: const Icon(Icons.more_vert_rounded, color: AppTheme.textMuted),
-            onPressed: () => _showChatOptions(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            onSelected: (value) {
+              if (value == 'starred') {
+                setState(() => _filterStarredOnly = !_filterStarredOnly);
+              } else if (value == 'block') {
+                _handleBlockUser(context, profile.id, otherUserId);
+              } else if (value == 'delete_all') {
+                _confirmDeleteAll(context);
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem<String>(
+                value: 'starred',
+                child: Row(
+                  children: [
+                    Icon(
+                      _filterStarredOnly
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      size: 19,
+                      color: Colors.amber.shade700,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Starred Messages (${_starredMessages.length})',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textDark,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (canBlockOtherUser)
+                PopupMenuItem<String>(
+                  value: 'block',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.block_rounded,
+                        size: 19,
+                        color: Colors.red.shade700,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Block User',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.red.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const PopupMenuDivider(),
+              const PopupMenuItem<String>(
+                value: 'delete_all',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_sweep_rounded,
+                      size: 19,
+                      color: Colors.red,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Delete All Messages',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
       body: Column(
         children: [
-          // Ad context banner
-          _buildAdBanner(listing),
+          // Pinned Listing Mini-Card
+          if (resolvedListing != null) _buildAdBanner(resolvedListing),
 
-          // Messages area
+          // Past-Date Booking Notice Pill
+          if (resolvedListing != null)
+            _buildPastDateNotice(resolvedListing.booking.eventDate),
+
+          // Pinned Top Safety Banner
+          if (_showSafetyBanner) _buildPinnedSafetyBanner(),
+
+          // Messages area + 1-Tap Icebreaker Chips (when 0 messages)
           Expanded(
             child: StreamBuilder<List<TransferChatMessage>>(
               stream: ChatService.streamMessages(widget.threadId),
@@ -257,73 +458,171 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
                   );
                 }
 
-                if (messages.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(32.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: AppTheme.primaryGreen.withOpacity(0.08),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.lock_outline_rounded,
-                              size: 40,
-                              color: AppTheme.primaryGreen,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Private Conversation',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 17,
-                              color: AppTheme.textDark,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            isBuyer
-                                ? 'Send a message to start chatting with ${widget.otherUserName}.'
-                                : 'No messages yet. ${widget.otherUserName} will see your reply here.',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.textMuted,
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
+                if (_filterStarredOnly) {
+                  final visibleMessages = messages
+                      .where((m) => _starredMessages.contains(m.id))
+                      .toList();
+                  return Column(
+                    children: [
+                      _buildStarredFilterBar(visibleMessages.length),
+                      Expanded(
+                        child: visibleMessages.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.star_outline_rounded,
+                                        size: 36,
+                                        color: Colors.amber.shade600,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      const Text(
+                                        'No starred messages yet. Long-press any message to star it.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: AppTheme.textMuted,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      OutlinedButton(
+                                        onPressed: () => setState(
+                                          () => _filterStarredOnly = false,
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: AppTheme.primaryGreen,
+                                          side: const BorderSide(
+                                            color: AppTheme.primaryGreen,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Show All Messages',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : _maybeWrapDesktopSelection(
+                                context,
+                                ListView.builder(
+                                  controller: _scrollController,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  itemCount: visibleMessages.length,
+                                  itemBuilder: (ctx, i) {
+                                    final msg = visibleMessages[i];
+                                    final isMe = msg.senderId == profile.id;
+                                    final showDate = i == 0 ||
+                                        !_isSameDay(
+                                          visibleMessages[i - 1].timestamp,
+                                          msg.timestamp,
+                                        );
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (showDate) _buildDateDivider(msg.timestamp),
+                                        _buildMessageBubble(context, msg, isMe, true),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
                       ),
-                    ),
+                    ],
+                  );
+                }
+
+                if (messages.isEmpty) {
+                  return Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24.0),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.primaryGreen.withOpacity(0.08),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.lock_outline_rounded,
+                                    size: 36,
+                                    color: AppTheme.primaryGreen,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                const Text(
+                                  'Private Conversation',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 17,
+                                    color: AppTheme.textDark,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  isBuyer
+                                      ? 'Send a message to start chatting with ${widget.otherUserName}.'
+                                      : 'No messages yet. ${widget.otherUserName} will see your reply here.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.textMuted,
+                                    height: 1.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      _buildIcebreakerStrip(),
+                    ],
                   );
                 }
 
                 WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
 
-                return ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  itemCount: messages.length,
-                  itemBuilder: (ctx, i) {
-                    final msg = messages[i];
-                    final isMe = msg.senderId == profile.id;
-                    final isStarred = _starredMessages.contains(msg.id);
-                    final showDate = i == 0 ||
-                        !_isSameDay(messages[i - 1].timestamp, msg.timestamp);
+                return _maybeWrapDesktopSelection(
+                  context,
+                  ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    itemCount: messages.length,
+                    itemBuilder: (ctx, i) {
+                      final msg = messages[i];
+                      final isMe = msg.senderId == profile.id;
+                      final isStarred = _starredMessages.contains(msg.id);
+                      final showDate = i == 0 ||
+                          !_isSameDay(messages[i - 1].timestamp, msg.timestamp);
 
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (showDate) _buildDateDivider(msg.timestamp),
-                        _buildMessageBubble(context, msg, isMe, isStarred),
-                      ],
-                    );
-                  },
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (showDate) _buildDateDivider(msg.timestamp),
+                          _buildMessageBubble(context, msg, isMe, isStarred),
+                        ],
+                      );
+                    },
+                  ),
                 );
               },
             ),
@@ -336,75 +635,336 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     );
   }
 
-  Widget _buildAdBanner(ResaleListing listing) {
+  Widget _maybeWrapDesktopSelection(BuildContext context, Widget child) {
+    final enableDesktopSelection =
+        kIsWeb && MediaQuery.sizeOf(context).width >= 768;
+    if (!enableDesktopSelection) return child;
+    return SelectionArea(child: child);
+  }
+
+  Widget _buildPastDateNotice(DateTime eventDate) {
+    final now = DateTime.now();
+    final todayOnly = DateTime(now.year, now.month, now.day);
+    final eventOnly = DateTime(eventDate.year, eventDate.month, eventDate.day);
+    if (!eventOnly.isBefore(todayOnly)) {
+      return const SizedBox.shrink();
+    }
+    final formattedDate = DateFormat('MMM d, yyyy').format(eventDate);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: AppTheme.borderLight)),
+      key: const Key('chat_past_date_notice'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF1F5F9),
+        border: Border(bottom: BorderSide(color: Color(0xFFCBD5E1))),
       ),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.network(
-              listing.booking.imageUrl,
-              width: 44,
-              height: 44,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 44,
-                height: 44,
-                color: AppTheme.lightMintBg,
-                child: const Icon(Icons.event, color: AppTheme.primaryGreen, size: 20),
+          const Icon(
+            Icons.event_busy_rounded,
+            size: 15,
+            color: Color(0xFF64748B),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Note: This booking date ($formattedDate) has passed.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF475569),
+                height: 1.25,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStarredFilterBar(int count) {
+    return Container(
+      key: const Key('chat_starred_filter_bar'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFFBEB),
+        border: Border(bottom: BorderSide(color: Color(0xFFFDE68A))),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.star_rounded, size: 15, color: Colors.amber.shade700),
+          const SizedBox(width: 6),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  listing.booking.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: AppTheme.textDark,
-                  ),
-                ),
-                Text(
-                  'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} · Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.primaryGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+            child: Text(
+              'Showing $count starred ${count == 1 ? 'message' : 'messages'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF92400E),
+              ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: AppTheme.lightMintBg,
-              borderRadius: BorderRadius.circular(6),
+          TextButton(
+            onPressed: () => setState(() => _filterStarredOnly = false),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.primaryGreen,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.lock_rounded, size: 10, color: AppTheme.primaryGreen),
-                SizedBox(width: 3),
-                Text(
-                  'Private',
-                  style: TextStyle(fontSize: 10, color: AppTheme.primaryGreen, fontWeight: FontWeight.bold),
-                ),
-              ],
+            child: const Text(
+              'Show All',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPinnedSafetyBanner() {
+    return Container(
+      key: const Key('chat_safety_banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFFBEB),
+        border: Border(
+          bottom: BorderSide(color: Color(0xFFFDE68A)),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.shield_outlined,
+            size: 16,
+            color: Color(0xFFB45309),
+          ),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'Safety tip: Always call the host to confirm name-transfer eligibility before paying.',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF92400E),
+                height: 1.3,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            onPressed: () => setState(() => _showSafetyBanner = false),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 16,
+              color: Color(0xFFB45309),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIcebreakerStrip() {
+    return Container(
+      key: const Key('chat_icebreaker_chips'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF8FAFC),
+        border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: _icebreakers.map((prompt) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                label: Text(
+                  prompt,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.darkForest,
+                  ),
+                ),
+                backgroundColor: AppTheme.lightMintBg,
+                side: BorderSide(
+                  color: AppTheme.primaryGreen.withOpacity(0.35),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                onPressed: () => _applyIcebreaker(prompt),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  IconData _categoryIcon(String category) {
+    switch (category) {
+      case 'Hotels':
+        return Icons.hotel_rounded;
+      case 'Venues':
+        return Icons.villa_rounded;
+      case 'Photography':
+        return Icons.camera_alt_rounded;
+      case 'Catering':
+        return Icons.restaurant_rounded;
+      case 'Gyms':
+        return Icons.fitness_center_rounded;
+      case 'Events':
+        return Icons.celebration_rounded;
+      default:
+        return Icons.confirmation_number_rounded;
+    }
+  }
+
+  Widget _buildAdBanner(ResaleListing listing) {
+    final currency =
+        NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+    final eventDateStr =
+        DateFormat('MMM d, yyyy').format(listing.booking.eventDate);
+
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              settings: RouteSettings(name: '/ad?id=${listing.id}'),
+              builder: (_) => BookingDetailScreen(listing: listing),
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppTheme.borderLight)),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  listing.booking.galleryImages.isNotEmpty
+                      ? listing.booking.galleryImages.first
+                      : listing.booking.imageUrl,
+                  width: 46,
+                  height: 46,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 46,
+                    height: 46,
+                    color: AppTheme.lightMintBg,
+                    child: Icon(
+                      _categoryIcon(listing.booking.category),
+                      color: AppTheme.primaryGreen,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      listing.booking.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Text(
+                          currency.format(listing.resalePrice),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.darkForest,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (listing.discountPercentage > 0) ...[
+                          const Text(
+                            ' • ',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.lightMintBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${listing.discountPercentage}% OFF',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primaryGreen,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const Text(
+                          ' • ',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.textMuted,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            eventDateStr,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: AppTheme.textMuted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -585,6 +1145,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
               ),
               child: TextField(
                 controller: _msgController,
+                focusNode: _msgFocusNode,
                 maxLines: 4,
                 minLines: 1,
                 textInputAction: TextInputAction.newline,
@@ -632,42 +1193,52 @@ class _ChatDetailScreenState extends State<ChatDetailScreen> {
     );
   }
 
-  void _showChatOptions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_sweep_rounded, color: Colors.red),
-                title: const Text('Delete All Messages', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.red)),
-                subtitle: const Text('Permanently removes all messages in this conversation', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _confirmDeleteAll(context);
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _handleBlockUser(
+    BuildContext context,
+    String currentUserId,
+    String otherUserId,
+  ) async {
+    final blockProvider = Provider.of<BlockProvider?>(context, listen: false);
+    if (blockProvider == null || otherUserId.trim().isEmpty) return;
+
+    final display = widget.otherUserName.trim().isNotEmpty
+        ? widget.otherUserName.trim()
+        : 'User';
+    final confirmed = await BlockUserDialog.confirm(
+      context,
+      userName: display,
     );
+    if (!confirmed || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await blockProvider.blockUser(
+      otherUserId,
+      currentUserId: currentUserId,
+    );
+    if (!context.mounted) return;
+
+    if (ok) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('$display has been blocked.'),
+          backgroundColor: AppTheme.darkForest,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            blockProvider.lastError ?? 'Unable to block user right now.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   void _confirmDeleteAll(BuildContext context) {

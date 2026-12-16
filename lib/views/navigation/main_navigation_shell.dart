@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_notification_provider.dart';
+import '../../providers/marketplace_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_guard.dart';
@@ -20,6 +21,8 @@ class MainNavigationShell extends StatefulWidget {
 
 class _MainNavigationShellState extends State<MainNavigationShell> {
   int _fallbackIndex = 0;
+  String? _dismissedErrorMessage;
+  bool _isRetrying = false;
 
   int _activeIndex(NavigationProvider? nav) =>
       nav?.currentTabIndex ?? _fallbackIndex;
@@ -52,9 +55,18 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.of(context).size.width >= 768;
     final authProvider = context.watch<AuthProvider>();
+    final marketplace = Provider.of<MarketplaceProvider?>(context);
     final navProvider = Provider.of<NavigationProvider?>(context);
     final currentIndex = _activeIndex(navProvider);
     final loggedIn = authProvider.isLoggedIn;
+
+    final rawError = marketplace?.lastError;
+    final hasActiveError = rawError != null && rawError.trim().isNotEmpty;
+    if (!hasActiveError) {
+      _dismissedErrorMessage = null;
+    }
+    final showOfflineStrip =
+        hasActiveError && rawError != _dismissedErrorMessage;
 
     // If the user logs out from the Account tab, return cleanly to Explore.
     if (!loggedIn && currentIndex == 3) {
@@ -100,11 +112,138 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: isDesktop ? _buildDesktopNavbar(context, authProvider) : null,
       extendBody: true,
-      body: IndexedStack(
-        index: currentIndex,
-        children: pages,
+      body: Column(
+        children: [
+          _buildOfflineRetryStrip(
+            show: showOfflineStrip,
+            isDesktop: isDesktop,
+            errorMessage: rawError,
+            marketplace: marketplace,
+          ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: showOfflineStrip && !isDesktop,
+              child: IndexedStack(
+                index: currentIndex,
+                children: pages,
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: isDesktop ? null : _buildMobileBottomBar(context, loggedIn),
+    );
+  }
+
+  Widget _buildOfflineRetryStrip({
+    required bool show,
+    required bool isDesktop,
+    required String? errorMessage,
+    required MarketplaceProvider? marketplace,
+  }) {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
+      alignment: Alignment.topCenter,
+      child: show
+          ? Container(
+              key: const Key('offline_retry_strip'),
+              width: double.infinity,
+              color: const Color(0xFF1E293B),
+              child: SafeArea(
+                top: !isDesktop,
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off_rounded,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          "Connection issue — couldn't refresh latest data",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      if (_isRetrying)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 10),
+                          child: SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      else
+                        TextButton(
+                          onPressed: () async {
+                            if (_isRetrying || marketplace == null) return;
+                            setState(() => _isRetrying = true);
+                            try {
+                              await marketplace.loadListings();
+                            } finally {
+                              if (mounted) {
+                                setState(() => _isRetrying = false);
+                              }
+                            }
+                          },
+                          style: TextButton.styleFrom(
+                            foregroundColor: const Color(0xFF4ADE80),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Retry',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        onPressed: () {
+                          setState(() => _dismissedErrorMessage = errorMessage);
+                        },
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 28,
+                          minHeight: 28,
+                        ),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 16,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : const SizedBox(width: double.infinity),
     );
   }
 
@@ -162,7 +301,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
                               ),
                             ),
                             Text(
-                              'Verified Booking Resale Marketplace',
+                              'Booking Transfer Marketplace',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppTheme.textMuted,

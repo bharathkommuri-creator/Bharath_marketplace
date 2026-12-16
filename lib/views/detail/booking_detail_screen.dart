@@ -7,20 +7,60 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/profile.dart';
 import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_guard.dart';
 import '../chats/chat_detail_screen.dart';
+import '../common/block_user_dialog.dart';
 import '../common/share_ad_modal.dart';
 import '../my_ads/widgets/delete_ad_dialog.dart';
 import '../profile/public_profile_screen.dart';
 import '../seller/edit_listing_screen.dart';
 import 'widgets/report_ad_dialog.dart';
 
-class BookingDetailScreen extends StatelessWidget {
+class BookingDetailScreen extends StatefulWidget {
   final ResaleListing listing;
 
   const BookingDetailScreen({super.key, required this.listing});
+
+  @override
+  State<BookingDetailScreen> createState() => _BookingDetailScreenState();
+}
+
+class _BookingDetailScreenState extends State<BookingDetailScreen> {
+  bool _didTrackViewAttempt = false;
+
+  ResaleListing get listing => widget.listing;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _trackListingViewOnce();
+    });
+  }
+
+  void _trackListingViewOnce() {
+    if (_didTrackViewAttempt) return;
+    _didTrackViewAttempt = true;
+    try {
+      final auth = Provider.of<AuthProvider?>(context, listen: false);
+      final marketplace =
+          Provider.of<MarketplaceProvider?>(context, listen: false);
+      if (marketplace == null) return;
+      final currentUserId =
+          (auth != null && auth.isLoggedIn) ? auth.currentProfile?.id : null;
+      marketplace.recordListingViewIfEligible(
+        listingId: listing.id,
+        sellerId: listing.sellerId,
+        currentUserId: currentUserId,
+      );
+    } catch (_) {
+      // Never block BookingDetailScreen rendering on analytics/view errors.
+    }
+  }
 
   Future<void> _handleDelete(BuildContext context, String sellerId) async {
     final marketplace = Provider.of<MarketplaceProvider>(context, listen: false);
@@ -64,11 +104,75 @@ class BookingDetailScreen extends StatelessWidget {
       return;
     }
 
-    await ReportAdDialog.show(
+    final blockedSeller = await ReportAdDialog.show(
       context,
       listing: activeListing,
       reporterId: profile.id,
     );
+    if (blockedSeller && context.mounted) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      } else {
+        Navigator.pushReplacementNamed(context, '/');
+      }
+    }
+  }
+
+  Future<void> _handleBlockSeller(
+    BuildContext context,
+    ResaleListing activeListing,
+  ) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final blockProvider = Provider.of<BlockProvider?>(context, listen: false);
+    final currentUserId = auth.currentProfile?.id ?? '';
+    if (!auth.isLoggedIn ||
+        blockProvider == null ||
+        currentUserId.isEmpty ||
+        activeListing.sellerId.trim().isEmpty ||
+        currentUserId == activeListing.sellerId) {
+      return;
+    }
+
+    final sellerLabel = activeListing.sellerName.trim().isNotEmpty
+        ? activeListing.sellerName.trim()
+        : 'Seller';
+    final confirmed = await BlockUserDialog.confirm(
+      context,
+      userName: sellerLabel,
+    );
+    if (!confirmed || !context.mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await blockProvider.blockUser(
+      activeListing.sellerId,
+      currentUserId: currentUserId,
+    );
+    if (!context.mounted) return;
+
+    if (ok) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      } else {
+        Navigator.pushReplacementNamed(context, '/');
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('$sellerLabel has been blocked.'),
+          backgroundColor: AppTheme.darkForest,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            blockProvider.lastError ?? 'Unable to block seller right now.',
+          ),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _openGoogleMaps(BuildContext context, ResaleListing listing) async {
@@ -193,8 +297,9 @@ class BookingDetailScreen extends StatelessWidget {
               ),
             ],
           ),
-          content: SingleChildScrollView(
-            child: Column(
+          content: SelectionArea(
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -283,7 +388,7 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: SelectableText(
+                        child: Text(
                           isNumberRevealed ? phone : getMaskedPhone(phone),
                           style: TextStyle(
                             fontSize: 15,
@@ -294,45 +399,51 @@ class BookingDetailScreen extends StatelessWidget {
                         ),
                       ),
                       if (isNumberRevealed) ...[
-                        IconButton(
-                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: Color(0xFF25D366)),
-                          tooltip: 'Chat on WhatsApp',
-                          splashRadius: 18,
-                          onPressed: () => _openWhatsApp(context, phone, listing),
+                        SelectionContainer.disabled(
+                          child: IconButton(
+                            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: Color(0xFF25D366)),
+                            tooltip: 'Chat on WhatsApp',
+                            splashRadius: 18,
+                            onPressed: () => _openWhatsApp(context, phone, listing),
+                          ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.primaryGreen),
-                          tooltip: 'Copy Number',
-                          splashRadius: 18,
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: phone));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Phone number copied: $phone'),
-                                duration: const Duration(seconds: 2),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
+                        SelectionContainer.disabled(
+                          child: IconButton(
+                            icon: const Icon(Icons.copy_rounded, size: 18, color: AppTheme.primaryGreen),
+                            tooltip: 'Copy Number',
+                            splashRadius: 18,
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: phone));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Phone number copied: $phone'),
+                                  duration: const Duration(seconds: 2),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ] else
-                        TextButton(
-                          onPressed: () {
-                            setDialogState(() => isNumberRevealed = true);
-                            Clipboard.setData(ClipboardData(text: phone));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Host Phone Number: $phone (Revealed & Copied!)'),
-                                duration: const Duration(seconds: 3),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppTheme.primaryGreen,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        SelectionContainer.disabled(
+                          child: TextButton(
+                            onPressed: () {
+                              setDialogState(() => isNumberRevealed = true);
+                              Clipboard.setData(ClipboardData(text: phone));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Host Phone Number: $phone (Revealed & Copied!)'),
+                                  duration: const Duration(seconds: 3),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.primaryGreen,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            ),
+                            child: const Text('Show', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                           ),
-                          child: const Text('Show', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                         ),
                     ],
                   ),
@@ -412,6 +523,7 @@ class BookingDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
@@ -428,18 +540,7 @@ class BookingDetailScreen extends StatelessWidget {
               label: const Text('Google Maps', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
               onPressed: () => _openGoogleMaps(context, listing),
             ),
-            if (isNumberRevealed) ...[
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                ),
-                icon: const Icon(Icons.chat_rounded, size: 15),
-                label: const Text('WhatsApp', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                onPressed: () => _openWhatsApp(context, phone, listing),
-              ),
+            if (isNumberRevealed)
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryGreen,
@@ -471,8 +572,8 @@ class BookingDetailScreen extends StatelessWidget {
                     }
                   }
                 },
-              ),
-            ] else
+              )
+            else
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryGreen,
@@ -522,6 +623,7 @@ class BookingDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final marketplace = Provider.of<MarketplaceProvider>(context);
+    final blockProvider = Provider.of<BlockProvider?>(context);
     final liveListing = marketplace.allListings.firstWhere(
       (l) => l.id == this.listing.id,
       orElse: () => this.listing,
@@ -532,6 +634,12 @@ class BookingDetailScreen extends StatelessWidget {
     // Guests can read the ad (photo, price, location, description) but seller,
     // host details and contact options require a login.
     final isGuest = !authProvider.isLoggedIn;
+    final canBlockSeller = !isGuest &&
+        !isOwner &&
+        blockProvider != null &&
+        listing.sellerId.trim().isNotEmpty;
+    final isSellerBlocked =
+        canBlockSeller && blockProvider.isBlocked(listing.sellerId);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -596,7 +704,7 @@ class BookingDetailScreen extends StatelessWidget {
           ),
           if (!isOwner)
             Padding(
-              padding: const EdgeInsets.only(right: 12.0),
+              padding: EdgeInsets.only(right: canBlockSeller && !isSellerBlocked ? 6.0 : 12.0),
               child: IconButton(
                 tooltip: 'Report Listing',
                 icon: Container(
@@ -609,6 +717,23 @@ class BookingDetailScreen extends StatelessWidget {
                   child: Icon(Icons.flag_outlined, color: Colors.red.shade700, size: 18),
                 ),
                 onPressed: () => _handleReportListing(context, listing),
+              ),
+            ),
+          if (canBlockSeller && !isSellerBlocked)
+            Padding(
+              padding: const EdgeInsets.only(right: 12.0),
+              child: IconButton(
+                tooltip: 'Block Seller',
+                icon: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Icon(Icons.block_rounded, color: Colors.red.shade700, size: 18),
+                ),
+                onPressed: () => _handleBlockSeller(context, listing),
               ),
             ),
           if (isOwner) ...[
@@ -658,12 +783,17 @@ class BookingDetailScreen extends StatelessWidget {
       body: Center(
         child: Container(
           constraints: const BoxConstraints(maxWidth: 960),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Photo Carousel with Overlays (multi-photo + legacy single-photo fallback)
-                _ListingPhotoCarousel(listing: listing),
+          child: SelectionArea(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (MediaQuery.sizeOf(context).width >= 768)
+                    _buildDesktopBreadcrumbBar(context, listing, marketplace),
+                  // Top Photo Carousel with Overlays (multi-photo + legacy single-photo fallback)
+                  SelectionContainer.disabled(
+                    child: _ListingPhotoCarousel(listing: listing),
+                  ),
 
                 Padding(
                   padding: const EdgeInsets.all(20.0),
@@ -719,45 +849,47 @@ class BookingDetailScreen extends StatelessWidget {
 
                       // Seller info row (clickable profile link) - hidden for guests
                       if (!isGuest)
-                      GestureDetector(
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            settings: RouteSettings(name: '/seller?id=${listing.sellerId}'),
-                            builder: (_) => PublicProfileScreen(
-                              userId: listing.sellerId,
-                              userName: listing.sellerName,
-                              role: UserRole.seller,
+                        SelectionContainer.disabled(
+                          child: GestureDetector(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                settings: RouteSettings(name: '/seller?id=${listing.sellerId}'),
+                                builder: (_) => PublicProfileScreen(
+                                  userId: listing.sellerId,
+                                  userName: listing.sellerName,
+                                  role: UserRole.seller,
+                                ),
+                              ),
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.lightMintBg,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CircleAvatar(
+                                    radius: 13,
+                                    backgroundColor: AppTheme.primaryGreen,
+                                    child: Icon(Icons.person, size: 14, color: Colors.white),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      'Listed by ${listing.sellerName}',
+                                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.darkForest),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.open_in_new_rounded, size: 13, color: AppTheme.primaryGreen),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.lightMintBg,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CircleAvatar(
-                                radius: 13,
-                                backgroundColor: AppTheme.primaryGreen,
-                                child: Icon(Icons.person, size: 14, color: Colors.white),
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Listed by ${listing.sellerName}',
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.darkForest),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.open_in_new_rounded, size: 13, color: AppTheme.primaryGreen),
-                            ],
-                          ),
-                        ),
-                      ),
                       const SizedBox(height: 18),
 
                       // Connection Platform Notice Banner
@@ -785,57 +917,7 @@ class BookingDetailScreen extends StatelessWidget {
                       ),
 
                       // Pricing & Savings Breakdown Box
-                      Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: AppTheme.cardWhite,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                          boxShadow: [
-                            BoxShadow(color: AppTheme.primaryGreen.withOpacity(0.06), blurRadius: 12, offset: const Offset(0, 4)),
-                          ],
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('Original Booking Price:', style: TextStyle(color: AppTheme.textMuted)),
-                                Text(currency.format(listing.booking.originalPrice),
-                                    style: const TextStyle(decoration: TextDecoration.lineThrough, color: AppTheme.textMuted)),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('Seller Deposit:', style: TextStyle(color: AppTheme.badgeRed, fontWeight: FontWeight.w600)),
-                                Text('-${currency.format(listing.depositLost)}',
-                                    style: const TextStyle(color: AppTheme.badgeRed, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                            const Divider(height: 24, color: AppTheme.borderLight),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text('Resale Asking Price:', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textDark)),
-                                    const Text('(Settle directly with seller)', style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted)),
-                                    Text('Save ${currency.format(listing.buyerSavings)} off original',
-                                        style: const TextStyle(fontSize: 12, color: AppTheme.primaryGreen, fontWeight: FontWeight.bold)),
-                                  ],
-                                ),
-                                Text(
-                                  currency.format(listing.resalePrice),
-                                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppTheme.primaryGreen),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                      _buildPricingSummaryCard(listing, currency),
                       const SizedBox(height: 20),
 
                       // Description & Inclusions Tab
@@ -843,63 +925,154 @@ class BookingDetailScreen extends StatelessWidget {
                       const SizedBox(height: 20),
 
                       // Direct Reachout Contact Box (Seller & Service Provider Phone)
-                      // Guests only see a login prompt instead of any contact details.
+                      // Guests only see a login prompt; blocked sellers show an Unblock state.
                       isGuest
                           ? _buildGuestContactLock(context)
-                          : _buildDirectContactSection(context, listing),
+                          : isSellerBlocked
+                              ? _buildBlockedSellerSection(
+                                  context,
+                                  listing,
+                                  blockProvider,
+                                  authProvider.currentProfile?.id ?? '',
+                                )
+                              : _buildDirectContactSection(context, listing),
                       const SizedBox(height: 20),
 
-                      // Booking Metadata Info Grid
-                      Row(
-                        children: [
-                          _buildInfoTile(
-                            Icons.calendar_month_rounded,
-                            'Event Date',
-                            DateFormat('EEE, MMM dd, yyyy').format(listing.booking.eventDate),
-                          ),
-                          const SizedBox(width: 12),
-                          _buildInfoTile(
-                            isGuest ? Icons.lock_outline_rounded : Icons.business_rounded,
-                            'Host / Provider',
-                            isGuest ? 'Log in to view' : listing.booking.providerName,
-                          ),
-                        ],
+                      // Booking Metadata Info Grid (Calendar-Tile Countdown + Host/Provider)
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final wide = constraints.maxWidth >= 560;
+                          if (wide) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _buildCalendarCountdownCard(
+                                    listing.booking.eventDate,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                _buildInfoTile(
+                                  isGuest
+                                      ? Icons.lock_outline_rounded
+                                      : Icons.business_rounded,
+                                  'Host / Provider',
+                                  isGuest
+                                      ? 'Log in to view'
+                                      : listing.booking.providerName,
+                                ),
+                              ],
+                            );
+                          }
+                          return Column(
+                            children: [
+                              _buildCalendarCountdownCard(
+                                listing.booking.eventDate,
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  _buildInfoTile(
+                                    isGuest
+                                        ? Icons.lock_outline_rounded
+                                        : Icons.business_rounded,
+                                    'Host / Provider',
+                                    isGuest
+                                        ? 'Log in to view'
+                                        : listing.booking.providerName,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 24),
 
                       // Share Button Box
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.darkForest,
-                            side: const BorderSide(color: AppTheme.borderLight, width: 1.2),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      SelectionContainer.disabled(
+                        child: SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.darkForest,
+                              side: const BorderSide(color: AppTheme.borderLight, width: 1.2),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.share_rounded, size: 18, color: AppTheme.primaryGreen),
+                            label: const Text(
+                              'Share This Deal with Friends',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: () => ShareAdModal.show(context, listing: listing),
                           ),
-                          icon: const Icon(Icons.share_rounded, size: 18, color: AppTheme.primaryGreen),
-                          label: const Text(
-                            'Share This Deal with Friends',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                          ),
-                          onPressed: () => ShareAdModal.show(context, listing: listing),
                         ),
                       ),
                       if (!isOwner) ...[
                         const SizedBox(height: 12),
                         Center(
-                          child: TextButton.icon(
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.red.shade700,
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          child: SelectionContainer.disabled(
+                            child: Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 12,
+                              runSpacing: 6,
+                              children: [
+                                TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: Colors.red.shade700,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: Icon(
+                                    Icons.flag_outlined,
+                                    size: 17,
+                                    color: Colors.red.shade700,
+                                  ),
+                                  label: const Text(
+                                    'Report Listing',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  onPressed: () =>
+                                      _handleReportListing(context, listing),
+                                ),
+                                if (canBlockSeller && !isSellerBlocked)
+                                  TextButton.icon(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.red.shade800,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.block_rounded,
+                                      size: 17,
+                                      color: Colors.red.shade800,
+                                    ),
+                                    label: const Text(
+                                      'Block Seller',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    onPressed: () =>
+                                        _handleBlockSeller(context, listing),
+                                  ),
+                              ],
                             ),
-                            icon: Icon(Icons.flag_outlined, size: 17, color: Colors.red.shade700),
-                            label: const Text(
-                              'Report Listing',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-                            ),
-                            onPressed: () => _handleReportListing(context, listing),
                           ),
                         ),
                       ],
@@ -910,8 +1083,504 @@ class BookingDetailScreen extends StatelessWidget {
               ],
             ),
           ),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildCalendarCountdownCard(DateTime eventDate) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final localEvent = eventDate.toLocal();
+    final eventDay = DateTime(localEvent.year, localEvent.month, localEvent.day);
+    final daysAway = eventDay.difference(today).inDays;
+
+    final String countdownLabel;
+    final Color pillBg;
+    final Color pillFg;
+    final Color pillBorder;
+    final Color headerBg;
+
+    if (daysAway < 0) {
+      countdownLabel = 'Event date passed';
+      pillBg = const Color(0xFFF1F5F9);
+      pillFg = const Color(0xFF64748B);
+      pillBorder = const Color(0xFFCBD5E1);
+      headerBg = const Color(0xFF64748B);
+    } else if (daysAway == 0) {
+      countdownLabel = 'Happening Today';
+      pillBg = const Color(0xFFFEE2E2);
+      pillFg = const Color(0xFFB91C1C);
+      pillBorder = const Color(0xFFFECACA);
+      headerBg = const Color(0xFFDC2626);
+    } else if (daysAway == 1) {
+      countdownLabel = 'Tomorrow';
+      pillBg = const Color(0xFFFEE2E2);
+      pillFg = const Color(0xFFB91C1C);
+      pillBorder = const Color(0xFFFECACA);
+      headerBg = const Color(0xFFDC2626);
+    } else if (daysAway <= 7) {
+      countdownLabel = 'In $daysAway days';
+      pillBg = const Color(0xFFFEF3C7);
+      pillFg = const Color(0xFFB45309);
+      pillBorder = const Color(0xFFFDE68A);
+      headerBg = const Color(0xFFD97706);
+    } else {
+      countdownLabel = 'In $daysAway days';
+      pillBg = AppTheme.lightMintBg;
+      pillFg = AppTheme.darkForest;
+      pillBorder = AppTheme.primaryGreen.withOpacity(0.35);
+      headerBg = AppTheme.primaryGreen;
+    }
+
+    final monthDayHeader =
+        '${DateFormat('MMM').format(localEvent).toUpperCase()} • ${DateFormat('EEE').format(localEvent).toUpperCase()}';
+    final dayNumber = DateFormat('dd').format(localEvent);
+    final fullDateText = DateFormat('EEEE, MMM dd, yyyy').format(localEvent);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.cardWhite,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.borderLight),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 56,
+            height: 60,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 3.5),
+                  color: headerBg,
+                  alignment: Alignment.center,
+                  child: Text(
+                    monthDayHeader,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      dayNumber,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: AppTheme.textDark,
+                        height: 1.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Text(
+                  'Event Date',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  fullDateText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textDark,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: pillBorder),
+                  ),
+                  child: Text(
+                    countdownLabel,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: pillFg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPricingSummaryCard(ResaleListing listing, NumberFormat currency) {
+    final orig = listing.booking.originalPrice;
+    final resale = listing.resalePrice;
+    final savings = (orig - resale).clamp(0.0, double.infinity);
+    final hasValidSplit = orig > 0 && resale < orig;
+    final payRatio = hasValidSplit
+        ? (resale / orig).clamp(0.0, 1.0)
+        : 1.0;
+    final saveRatio = hasValidSplit
+        ? (savings / orig).clamp(0.0, 1.0)
+        : 0.0;
+    final payFlex = (payRatio * 1000).round().clamp(0, 1000);
+    final saveFlex = (saveRatio * 1000).round().clamp(0, 1000);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.cardWhite,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primaryGreen.withOpacity(0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Original Booking Price:',
+                style: TextStyle(color: AppTheme.textMuted),
+              ),
+              Text(
+                currency.format(orig),
+                style: const TextStyle(
+                  decoration: TextDecoration.lineThrough,
+                  color: AppTheme.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Seller Deposit:',
+                style: TextStyle(
+                  color: AppTheme.badgeRed,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                '-${currency.format(listing.depositLost)}',
+                style: const TextStyle(
+                  color: AppTheme.badgeRed,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 24, color: AppTheme.borderLight),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Resale Asking Price:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    const Text(
+                      '(Settle directly with seller)',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Save ${currency.format(savings)} off original',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.primaryGreen,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (listing.discountPercentage > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.lightMintBg,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.primaryGreen.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Text(
+                              '${listing.discountPercentage}% OFF',
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.darkForest,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                currency.format(resale),
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.primaryGreen,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Proportional Price vs Savings Bar
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: SizedBox(
+              height: 11,
+              child: Row(
+                children: [
+                  if (payFlex > 0)
+                    Expanded(
+                      flex: payFlex,
+                      child: Container(color: AppTheme.primaryGreen),
+                    ),
+                  if (hasValidSplit && saveFlex > 0)
+                    Expanded(
+                      flex: saveFlex,
+                      child: Container(color: const Color(0xFFA7F3D0)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppTheme.primaryGreen,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'You Pay: ${currency.format(resale)}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                ],
+              ),
+              if (hasValidSplit)
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFA7F3D0),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          'You Save: ${currency.format(savings)} (${listing.discountPercentage}% OFF)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopBreadcrumbBar(
+    BuildContext context,
+    ResaleListing listing,
+    MarketplaceProvider marketplace,
+  ) {
+    final locationParts = listing.booking.location
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final shortLocation =
+        locationParts.isNotEmpty ? locationParts.first : listing.booking.location;
+
+    void navigateToFeedCategory(String category) {
+      marketplace.selectCategory(category);
+      if (Navigator.canPop(context)) {
+        Navigator.popUntil(context, (route) => route.isFirst);
+      } else {
+        Navigator.pushReplacementNamed(context, '/');
+      }
+    }
+
+    return SelectionContainer.disabled(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: () => navigateToFeedCategory('All'),
+            borderRadius: BorderRadius.circular(6),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                'Explore',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.primaryGreen,
+                ),
+              ),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: AppTheme.textMuted,
+            ),
+          ),
+          InkWell(
+            onTap: () => navigateToFeedCategory(listing.booking.category),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text(
+                listing.booking.category,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.primaryGreen,
+                ),
+              ),
+            ),
+          ),
+          if (shortLocation.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 4),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: AppTheme.textMuted,
+              ),
+            ),
+            Flexible(
+              flex: 2,
+              child: Text(
+                shortLocation,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textMuted,
+                ),
+              ),
+            ),
+          ],
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: AppTheme.textMuted,
+            ),
+          ),
+          Flexible(
+            flex: 3,
+            child: Text(
+              listing.booking.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
     );
   }
 
@@ -950,10 +1619,7 @@ class BookingDetailScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            desc,
-            style: const TextStyle(fontSize: 13.5, height: 1.55, color: AppTheme.textDark),
-          ),
+          _ExpandableDescriptionText(text: desc),
           if (reason != null && reason.trim().isNotEmpty) ...[
             const SizedBox(height: 14),
             Container(
@@ -1003,6 +1669,99 @@ class BookingDetailScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildBlockedSellerSection(
+    BuildContext context,
+    ResaleListing listing,
+    BlockProvider blockProvider,
+    String currentUserId,
+  ) {
+    final sellerLabel = listing.sellerName.trim().isNotEmpty
+        ? listing.sellerName.trim()
+        : 'this seller';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.red.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.block_rounded, color: Colors.red.shade700, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'You blocked $sellerLabel',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppTheme.textDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Listings and messages from this seller are hidden. Unblock them if you want to view contact details or start a chat.',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.4,
+              color: AppTheme.textMuted,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SelectionContainer.disabled(
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final ok = await blockProvider.unblockUser(
+                    listing.sellerId,
+                    currentUserId: currentUserId,
+                  );
+                  if (!context.mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? '$sellerLabel has been unblocked.'
+                            : (blockProvider.lastError ??
+                                'Unable to unblock seller.'),
+                      ),
+                      backgroundColor:
+                          ok ? AppTheme.primaryGreen : Colors.red.shade700,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primaryGreen,
+                  backgroundColor: Colors.white,
+                  side: const BorderSide(color: AppTheme.primaryGreen),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                icon: const Icon(Icons.lock_open_rounded, size: 17),
+                label: const Text(
+                  'Unblock',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Shown to guests in place of seller/host contact details.
   Widget _buildGuestContactLock(BuildContext context) {
     return Container(
@@ -1034,12 +1793,14 @@ class BookingDetailScreen extends StatelessWidget {
             style: TextStyle(fontSize: 12.5, height: 1.4, color: AppTheme.textMuted),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => requireLogin(context),
-              icon: const Icon(Icons.login_rounded, size: 18),
-              label: const Text('Log In / Sign Up', style: TextStyle(fontWeight: FontWeight.w800)),
+          SelectionContainer.disabled(
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => requireLogin(context),
+                icon: const Icon(Icons.login_rounded, size: 18),
+                label: const Text('Log In / Sign Up', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
             ),
           ),
         ],
@@ -1123,42 +1884,44 @@ class BookingDetailScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            side: const BorderSide(color: AppTheme.primaryGreen),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppTheme.primaryGreen),
-                          label: const Text('Chat with Seller', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen)),
-                          onPressed: () {
-                            final auth = Provider.of<AuthProvider>(context, listen: false);
-                            final currentUserId = auth.currentProfile?.id ?? '';
-                            if (currentUserId == listing.sellerId) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('This is your own listing.'),
-                                  duration: Duration(seconds: 2),
+                      SelectionContainer.disabled(
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              side: const BorderSide(color: AppTheme.primaryGreen),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 14, color: AppTheme.primaryGreen),
+                            label: const Text('Chat with Seller', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.primaryGreen)),
+                            onPressed: () {
+                              final auth = Provider.of<AuthProvider>(context, listen: false);
+                              final currentUserId = auth.currentProfile?.id ?? '';
+                              if (currentUserId == listing.sellerId) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('This is your own listing.'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                                return;
+                              }
+                              final threadId = '${listing.id}_$currentUserId';
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  settings: RouteSettings(name: '/chat?id=${listing.id}'),
+                                  builder: (_) => ChatDetailScreen(
+                                    listing: listing,
+                                    threadId: threadId,
+                                    buyerId: currentUserId,
+                                    otherUserName: listing.sellerName,
+                                  ),
                                 ),
                               );
-                              return;
-                            }
-                            final threadId = '${listing.id}_$currentUserId';
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                settings: RouteSettings(name: '/chat?id=${listing.id}'),
-                                builder: (_) => ChatDetailScreen(
-                                  listing: listing,
-                                  threadId: threadId,
-                                  buyerId: currentUserId,
-                                  otherUserName: listing.sellerName,
-                                ),
-                              ),
-                            );
-                          },
+                            },
+                          ),
                         ),
                       ),
                     ],
@@ -1204,19 +1967,21 @@ class BookingDetailScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryGreen,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      SelectionContainer.disabled(
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primaryGreen,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            icon: const Icon(Icons.support_agent_rounded, size: 15),
+                            label: const Text('Contact Service Provider / Host', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                            onPressed: () => _showProviderContactDialog(context, listing),
                           ),
-                          icon: const Icon(Icons.support_agent_rounded, size: 15),
-                          label: const Text('Contact Service Provider / Host', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                          onPressed: () => _showProviderContactDialog(context, listing),
                         ),
                       ),
                     ],
@@ -1885,6 +2650,97 @@ class _OlxPhotoLightboxDialogState extends State<_OlxPhotoLightboxDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ExpandableDescriptionText extends StatefulWidget {
+  final String text;
+
+  const _ExpandableDescriptionText({required this.text});
+
+  @override
+  State<_ExpandableDescriptionText> createState() =>
+      _ExpandableDescriptionTextState();
+}
+
+class _ExpandableDescriptionTextState
+    extends State<_ExpandableDescriptionText> {
+  static const TextStyle _textStyle = TextStyle(
+    fontSize: 13.5,
+    height: 1.55,
+    color: AppTheme.textDark,
+  );
+
+  bool _isExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: _textStyle),
+          maxLines: 3,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: constraints.maxWidth);
+
+        final exceedsMaxLines = painter.didExceedMaxLines;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topLeft,
+              child: Text(
+                widget.text,
+                style: _textStyle,
+                maxLines: (!exceedsMaxLines || _isExpanded) ? null : 3,
+                overflow: (!exceedsMaxLines || _isExpanded)
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+              ),
+            ),
+            if (exceedsMaxLines) ...[
+              const SizedBox(height: 6),
+              SelectionContainer.disabled(
+                child: InkWell(
+                  onTap: () => setState(() => _isExpanded = !_isExpanded),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _isExpanded ? 'Show Less' : 'Read More',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryGreen,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          _isExpanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                          color: AppTheme.primaryGreen,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

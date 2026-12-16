@@ -42,7 +42,7 @@ class TransferProvider extends ChangeNotifier {
   ///
   /// [threadId]  = "{listingId}_{buyerId}" — uniquely identifies this conversation
   /// [buyerId]   = the buyer's UUID (needed for DB RLS even when seller sends)
-  void sendMessage({
+  Future<void> sendMessage({
     required String listingId,
     required String threadId,
     required String buyerId,
@@ -64,8 +64,9 @@ class TransferProvider extends ChangeNotifier {
     _chatThreads.putIfAbsent(threadId, () => []).add(optimistic);
     notifyListeners();
 
-    // Persist to Supabase — fire and forget.
-    _persistMessage(
+    // Persist to Supabase and propagate RLS/network errors to awaiting callers.
+    return _persistMessage(
+      optimistic: optimistic,
       listingId: listingId,
       threadId: threadId,
       buyerId: buyerId,
@@ -125,6 +126,7 @@ class TransferProvider extends ChangeNotifier {
   }
 
   Future<void> _persistMessage({
+    required TransferChatMessage optimistic,
     required String listingId,
     required String threadId,
     required String buyerId,
@@ -141,6 +143,9 @@ class TransferProvider extends ChangeNotifier {
       );
     } catch (e) {
       debugPrint('[TransferProvider] Failed to persist message to Supabase: $e');
+      _chatThreads[threadId]?.removeWhere((m) => m.id == optimistic.id);
+      notifyListeners();
+      rethrow;
     }
   }
 }

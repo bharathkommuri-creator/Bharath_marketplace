@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -5,6 +6,7 @@ import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
+import 'package:resale_marketplace/providers/block_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/image_processing_service.dart';
@@ -536,6 +538,256 @@ void main() {
       final renamedListing = listing.copyWith(sellerName: 'New Name');
       expect(renamedListing.sellerName, equals('New Name'));
       expect(renamedListing.id, equals(listing.id));
+    });
+  });
+
+  group('TC-BLOCK: BlockProvider Optimistic Filtering & Self-Block Guard', () {
+    test('TC-BLOCK-001: Optimistic block updates synchronously, handles duplicate, rolls back on error, and unblocks', () async {
+      final insertCompleter = Completer<void>();
+      bool shouldFailNext = false;
+      bool shouldDuplicateNext = false;
+
+      final syncedSets = <Set<String>>[];
+      final blockProvider = BlockProvider(
+        currentUserIdFn: () => 'user-me',
+        onBlockedIdsChanged: syncedSets.add,
+        insertBlockFn: (blockerId, blockedId) async {
+          if (shouldDuplicateNext) {
+            throw Exception(
+              'duplicate key value violates unique constraint "user_blocks_unique_pair" (23505)',
+            );
+          }
+          if (shouldFailNext) {
+            throw Exception('Network failure');
+          }
+          await insertCompleter.future;
+        },
+        deleteBlockFn: (_, __) async {},
+      );
+
+      // 1. Optimistic addition BEFORE DB Future resolves
+      final blockFuture = blockProvider.blockUser('seller-1');
+      expect(blockProvider.isBlocked('seller-1'), isTrue);
+      expect(syncedSets.last.contains('seller-1'), isTrue);
+
+      insertCompleter.complete();
+      expect(await blockFuture, isTrue);
+      expect(blockProvider.isBlocked('seller-1'), isTrue);
+
+      // 2. Duplicate conflict (23505) is tolerated cleanly
+      shouldDuplicateNext = true;
+      expect(await blockProvider.blockUser('seller-2'), isTrue);
+      expect(blockProvider.isBlocked('seller-2'), isTrue);
+      shouldDuplicateNext = false;
+
+      // 3. DB failure rolls back optimistic addition
+      shouldFailNext = true;
+      expect(await blockProvider.blockUser('seller-3'), isFalse);
+      expect(blockProvider.isBlocked('seller-3'), isFalse);
+      expect(blockProvider.lastError, isNotNull);
+      shouldFailNext = false;
+
+      // 4. Unblock removes immediately
+      expect(await blockProvider.unblockUser('seller-1'), isTrue);
+      expect(blockProvider.isBlocked('seller-1'), isFalse);
+    });
+
+    test('TC-BLOCK-002: Prevents self-blocking and clears state on logout / user switch', () async {
+      final blockProvider = BlockProvider(
+        currentUserIdFn: () => 'user-me',
+        fetchBlockedIdsFn: (uid) async =>
+            uid == 'user-b' ? {'seller-99'} : <String>{},
+        insertBlockFn: (_, __) async {},
+      );
+
+      // Self-block must fail without mutating blockedUserIds
+      final selfResult = await blockProvider.blockUser('user-me');
+      expect(selfResult, isFalse);
+      expect(blockProvider.isBlocked('user-me'), isFalse);
+      expect(blockProvider.blockedUserIds, isEmpty);
+      expect(blockProvider.lastError, contains('cannot block yourself'));
+
+      // Valid block for user-me
+      expect(await blockProvider.blockUser('seller-10'), isTrue);
+      expect(blockProvider.isBlocked('seller-10'), isTrue);
+
+      // Switching to signed-out (null) clears cached blocked IDs immediately
+      blockProvider.syncAuthUser(null);
+      expect(blockProvider.blockedUserIds, isEmpty);
+
+      // Signing in as user-b loads user-b's blocked IDs without leaking user-me's
+      blockProvider.syncAuthUser('user-b');
+      await Future<void>.delayed(Duration.zero);
+      expect(blockProvider.isBlocked('seller-10'), isFalse);
+      expect(blockProvider.isBlocked('seller-99'), isTrue);
+    });
+
+    test('TC-BLOCK-003: RLS chat error detector recognizes 42501 policy rejection', () {
+      expect(
+        BlockProvider.isRlsBlockedChatError(
+          Exception('new row violates row-level security policy (42501)'),
+        ),
+        isTrue,
+      );
+      expect(
+        BlockProvider.isRlsBlockedChatError(Exception('Timeout')),
+        isFalse,
+      );
+    });
+  });
+
+  group('TC-IST & TC-STATS: IST Auto-Expire, Profile Validation & Listing Stats', () {
+    test('TC-IST-001: Yesterday IST is expired while today IST stays active until 23:59:59 IST', () {
+      // 2026-12-16 23:59:59 IST == 2026-12-16 18:29:59 UTC
+      final lateNightDec16Ist = DateTime.utc(2026, 12, 16, 18, 29, 59);
+      expect(
+        MarketplaceProvider.todayIstDateIso(now: lateNightDec16Ist),
+        equals('2026-12-16'),
+      );
+      expect(
+        MarketplaceProvider.todayIstCutoffIso(now: lateNightDec16Ist),
+        equals('2026-12-16T00:00:00+05:30'),
+      );
+
+      // Yesterday (Dec 15) -> expired
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime.utc(2026, 12, 15),
+          now: lateNightDec16Ist,
+        ),
+        isTrue,
+      );
+      // Today (Dec 16, both UTC DB row and local picker DateTime) -> STILL ACTIVE
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime.utc(2026, 12, 16),
+          now: lateNightDec16Ist,
+        ),
+        isFalse,
+      );
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime(2026, 12, 16),
+          now: lateNightDec16Ist,
+        ),
+        isFalse,
+      );
+      // Tomorrow (Dec 17) -> active
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime.utc(2026, 12, 17),
+          now: lateNightDec16Ist,
+        ),
+        isFalse,
+      );
+    });
+
+    test('TC-IST-002: Midnight IST crossover (18:30 UTC) expires previous Indian day immediately', () {
+      // 2026-12-17 00:00:00 IST == 2026-12-16 18:30:00 UTC (UTC is still Dec 16!)
+      final midnightDec17Ist = DateTime.utc(2026, 12, 16, 18, 30, 0);
+      expect(
+        MarketplaceProvider.todayIstDateIso(now: midnightDec17Ist),
+        equals('2026-12-17'),
+      );
+
+      // Dec 16 booking immediately expires at 00:00:00 IST
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime.utc(2026, 12, 16),
+          now: midnightDec17Ist,
+        ),
+        isTrue,
+      );
+      // Dec 17 booking remains active
+      expect(
+        MarketplaceProvider.isExpiredInIst(
+          DateTime.utc(2026, 12, 17),
+          now: midnightDec17Ist,
+        ),
+        isFalse,
+      );
+    });
+
+    test('TC-PROFILE-VAL-001: Edit Profile input validation enforces name bounds and phone digits', () {
+      expect(AuthProvider.validateFullName('   '), isNotNull);
+      expect(AuthProvider.validateFullName('K'), isNotNull);
+      expect(AuthProvider.validateFullName('A' * 81), isNotNull);
+      expect(AuthProvider.validateFullName('  Venkatesh Rao  '), isNull);
+
+      expect(AuthProvider.validateMobileNumber('   '), isNotNull);
+      expect(AuthProvider.validateMobileNumber('123456'), isNotNull);
+      expect(AuthProvider.validateMobileNumber('1234567890123456'), isNotNull);
+      expect(AuthProvider.validateMobileNumber('abc9876543210'), isNotNull);
+      expect(AuthProvider.validateMobileNumber('+91 98765 43210'), isNull);
+    });
+
+    test('TC-STATS-001: ListingStats formats singular and plural view/chat labels cleanly', () {
+      expect(const ListingStats(views: 0, chats: 0).viewsLabel, equals('0 views'));
+      expect(const ListingStats(views: 0, chats: 0).chatsLabel, equals('0 chats'));
+      expect(const ListingStats(views: 1, chats: 1).viewsLabel, equals('1 view'));
+      expect(const ListingStats(views: 1, chats: 1).chatsLabel, equals('1 chat'));
+      expect(const ListingStats(views: 18, chats: 4).viewsLabel, equals('18 views'));
+      expect(const ListingStats(views: 18, chats: 4).chatsLabel, equals('4 chats'));
+      expect(ListingStats.formatViewsLabel(-3), equals('0 views'));
+      expect(ListingStats.formatChatsLabel(-1), equals('0 chats'));
+    });
+
+    test('TC-STATS-002: View tracking skips seller self-views and deduplicates per session', () {
+      final sessionSet = <String>{};
+
+      // 1. Blank listing ID -> skipped
+      expect(
+        MarketplaceProvider.shouldRecordListingView(
+          listingId: '   ',
+          sellerId: 'seller-1',
+          currentUserId: 'buyer-1',
+          viewedIds: sessionSet,
+        ),
+        isFalse,
+      );
+
+      // 2. Seller opening their own ad -> skipped & not added to session set
+      expect(
+        MarketplaceProvider.shouldRecordListingView(
+          listingId: 'ad-101',
+          sellerId: 'seller-1',
+          currentUserId: 'seller-1',
+          viewedIds: sessionSet,
+        ),
+        isFalse,
+      );
+      expect(sessionSet, isEmpty);
+
+      // 3. Guest opening ad-101 -> recorded once, skipped on repeat open
+      expect(
+        MarketplaceProvider.shouldRecordListingView(
+          listingId: 'ad-101',
+          sellerId: 'seller-1',
+          currentUserId: null,
+          viewedIds: sessionSet,
+        ),
+        isTrue,
+      );
+      expect(
+        MarketplaceProvider.shouldRecordListingView(
+          listingId: 'ad-101',
+          sellerId: 'seller-1',
+          currentUserId: 'buyer-2',
+          viewedIds: sessionSet,
+        ),
+        isFalse,
+      );
+
+      // 4. Different listing ad-202 -> recorded cleanly
+      expect(
+        MarketplaceProvider.shouldRecordListingView(
+          listingId: 'ad-202',
+          sellerId: 'seller-1',
+          currentUserId: 'buyer-2',
+          viewedIds: sessionSet,
+        ),
+        isTrue,
+      );
     });
   });
 }

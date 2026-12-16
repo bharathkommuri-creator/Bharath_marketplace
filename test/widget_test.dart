@@ -5,6 +5,7 @@ import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
+import 'package:resale_marketplace/providers/block_provider.dart';
 import 'package:resale_marketplace/providers/chat_notification_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/navigation_provider.dart';
@@ -22,6 +23,7 @@ import 'package:resale_marketplace/views/feed/widgets/listing_card.dart';
 import 'package:resale_marketplace/views/navigation/main_navigation_shell.dart';
 import 'package:resale_marketplace/views/profile/profile_account_screen.dart';
 import 'package:resale_marketplace/views/profile/public_profile_screen.dart';
+import 'package:resale_marketplace/views/profile/widgets/blocked_users_dialog.dart';
 
 class _SeededMarketplaceProvider extends MarketplaceProvider {
   final List<ResaleListing> seeded;
@@ -730,6 +732,114 @@ void main() {
     expect(find.text('Bharath Kommuri'), findsOneWidget);
     expect(find.text('+91 98765 43210'), findsOneWidget);
     expect(find.text('Profile updated successfully!'), findsOneWidget);
+  });
+
+  testWidgets(
+      'TC-BLOCK-004: BlockedUsersDialog lists blocked members and unblocks in 1 tap',
+      (WidgetTester tester) async {
+    final blockProvider = BlockProvider(
+      currentUserIdFn: () => 'buyer-1',
+      insertBlockFn: (_, __) async {},
+      deleteBlockFn: (_, __) async {},
+      fetchProfilesFn: (ids) async => ids
+          .map(
+            (id) => BlockedUserProfile(
+              userId: id,
+              fullName: 'Spam Seller',
+            ),
+          )
+          .toList(),
+    );
+    await blockProvider.blockUser('seller-spam');
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<BlockProvider>.value(
+        value: blockProvider,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: BlockedUsersDialog(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Spam Seller'), findsOneWidget);
+    expect(find.text('Unblock'), findsOneWidget);
+
+    await tester.tap(find.text('Unblock'));
+    await tester.pumpAndSettle();
+
+    expect(blockProvider.isBlocked('seller-spam'), isFalse);
+    expect(find.text("You haven't blocked anyone."), findsOneWidget);
+  });
+
+  testWidgets(
+      'TC-BLOCK-005: BookingDetailScreen hides Block Seller for guests/owners and shows Unblock banner when seller is blocked',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final listing = MockDataService.getInitialListings().first;
+    final blockProvider = BlockProvider(
+      currentUserIdFn: () => 'buyer-77',
+      insertBlockFn: (_, __) async {},
+      deleteBlockFn: (_, __) async {},
+    );
+
+    // 1. Guest never sees Block Seller
+    final guestAuth = AuthProvider();
+    final marketplace = MarketplaceProvider();
+    addTearDown(guestAuth.dispose);
+    addTearDown(marketplace.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        key: const ValueKey('guest_tree'),
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: guestAuth),
+          ChangeNotifierProvider<BlockProvider>.value(value: blockProvider),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+        ],
+        child: MaterialApp(home: BookingDetailScreen(listing: listing)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Block Seller'), findsNothing);
+
+    // 2. Logged-in buyer sees Block Seller, and once blocked sees Unblock state
+    final loggedInBuyer = _FakeAuthProviderWithAvatar(
+      Profile(
+        id: 'buyer-77',
+        email: 'buyer77@resalehub.in',
+        fullName: 'Buyer 77',
+        role: UserRole.buyer,
+      ),
+    );
+    addTearDown(loggedInBuyer.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        key: const ValueKey('buyer_tree'),
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: loggedInBuyer),
+          ChangeNotifierProvider<BlockProvider>.value(value: blockProvider),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+        ],
+        child: MaterialApp(home: BookingDetailScreen(listing: listing)),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Block Seller'), findsOneWidget);
+    expect(find.text('Chat with Seller'), findsOneWidget);
+
+    await blockProvider.blockUser(listing.sellerId);
+    await tester.pump();
+
+    expect(find.text('Chat with Seller'), findsNothing);
+    expect(find.text('Unblock'), findsOneWidget);
   });
 }
 

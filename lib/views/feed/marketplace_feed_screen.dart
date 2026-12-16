@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+ import 'package:shared_preferences/shared_preferences.dart';
+import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/block_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../services/location_service.dart';
 import '../../theme/app_theme.dart';
 import '../auth/auth_guard.dart';
+import '../common/empty_state_card.dart';
 import 'widgets/category_selector.dart';
+import 'widgets/feed_filter_modal.dart';
 import 'widgets/how_it_works_banner.dart';
 import 'widgets/listing_card.dart';
+import 'widgets/listing_card_skeleton.dart';
+import 'widgets/listing_compact_tile.dart';
 import 'widgets/location_picker_modal.dart';
 import 'widgets/marketplace_footer.dart';
 
@@ -19,7 +26,122 @@ class MarketplaceFeedScreen extends StatefulWidget {
 }
 
 class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
+  static const String _viewModePrefKey = 'feed_view_mode';
+
   final TextEditingController _searchController = TextEditingController();
+  String _viewMode = 'grid';
+  FeedFilterState _filterState = const FeedFilterState();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadViewMode();
+  }
+
+  Future<void> _loadViewMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_viewModePrefKey);
+      if (saved == 'list' || saved == 'grid') {
+        if (mounted) setState(() => _viewMode = saved!);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _setViewMode(String mode) async {
+    if (_viewMode == mode) return;
+    setState(() => _viewMode = mode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_viewModePrefKey, mode);
+    } catch (_) {}
+  }
+
+  Future<void> _openFilterModal() async {
+    final result = await FeedFilterModal.show(
+      context,
+      initialState: _filterState,
+    );
+    if (result != null && mounted) {
+      setState(() => _filterState = result);
+    }
+  }
+
+  void _clearDateAndBudgetFilters() {
+    setState(() => _filterState = const FeedFilterState());
+  }
+
+  List<ResaleListing> _applyLocalFilters(
+    List<ResaleListing> base,
+    Set<String> blockedIds,
+  ) {
+    final unblocked = blockedIds.isEmpty
+        ? base
+        : base
+            .where(
+              (l) => l.sellerId.isEmpty || !blockedIds.contains(l.sellerId),
+            )
+            .toList();
+    if (_filterState.activeCount == 0) return unblocked;
+    return unblocked
+        .where(
+          (l) =>
+              _filterState.matchesEventDate(l.booking.eventDate) &&
+              _filterState.matchesBudget(l.resalePrice),
+        )
+        .toList();
+  }
+
+  Map<String, int> _computeCategoryCounts(
+    MarketplaceProvider marketplace,
+    Set<String> blockedIds,
+  ) {
+    final counts = <String, int>{
+      for (final cat in marketplace.categories) cat: 0,
+    };
+    final q = marketplace.searchQuery;
+    final isAllLoc = marketplace.isAllLocations;
+    final cityLower = marketplace.userLocation.city.toLowerCase();
+    final stateLower = marketplace.userLocation.state.toLowerCase();
+
+    final nowUtc = DateTime.now().toUtc();
+    for (final listing in marketplace.allListings) {
+      if (MarketplaceProvider.isExpiredInIst(
+        listing.booking.eventDate,
+        now: nowUtc,
+      )) {
+        continue;
+      }
+      if (blockedIds.isNotEmpty &&
+          listing.sellerId.isNotEmpty &&
+          blockedIds.contains(listing.sellerId)) {
+        continue;
+      }
+      final matchesSearch = q.isEmpty ||
+          listing.booking.title.toLowerCase().contains(q) ||
+          listing.booking.location.toLowerCase().contains(q) ||
+          listing.booking.providerName.toLowerCase().contains(q);
+      if (!matchesSearch) continue;
+
+      final matchesLoc = isAllLoc ||
+          listing.booking.location.toLowerCase().contains(cityLower) ||
+          listing.booking.location.toLowerCase().contains(stateLower);
+      if (!matchesLoc) continue;
+
+      if (_filterState.activeCount > 0 &&
+          (!_filterState.matchesEventDate(listing.booking.eventDate) ||
+              !_filterState.matchesBudget(listing.resalePrice))) {
+        continue;
+      }
+
+      counts['All'] = (counts['All'] ?? 0) + 1;
+      final cat = listing.booking.category;
+      if (counts.containsKey(cat)) {
+        counts[cat] = (counts[cat] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
 
   @override
   void dispose() {
@@ -31,10 +153,15 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final marketplace = Provider.of<MarketplaceProvider>(context);
+    final blockProvider = Provider.of<BlockProvider?>(context);
+    final blockedIds = authProvider.isLoggedIn
+        ? (blockProvider?.blockedUserIds ?? const <String>{})
+        : const <String>{};
     final isDesktop = MediaQuery.of(context).size.width >= 768;
     final screenWidth = MediaQuery.of(context).size.width;
 
-    final filteredListings = marketplace.filteredListings;
+    final baseFilteredListings = marketplace.filteredListings;
+    final visibleListings = _applyLocalFilters(baseFilteredListings, blockedIds);
     final userLoc = marketplace.userLocation;
     final isAll = marketplace.isAllLocations;
 
@@ -96,7 +223,15 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                 ),
               ],
             ),
-      body: CustomScrollView(
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.pixels >=
+              notification.metrics.maxScrollExtent - 300) {
+            marketplace.loadMore();
+          }
+          return false;
+        },
+        child: CustomScrollView(
         slivers: [
           // Hero Banner: "Available Deals" (Exact match with Desktop Web Prototype)
           SliverToBoxAdapter(
@@ -166,7 +301,7 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Location Pill + Search Bar Row (Desktop & Mobile Adaptive)
+                  // Location Pill + Search Bar + Filters Row (Desktop & Mobile Adaptive)
                   if (isDesktop)
                     Row(
                       children: [
@@ -175,13 +310,26 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                         const SizedBox(width: 12),
                         // Search Bar
                         Expanded(child: _buildSearchBar(marketplace)),
+                        const SizedBox(width: 10),
+                        _buildFiltersButton(),
                       ],
                     )
                   else
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const OlxLocationPill(),
+                        Row(
+                          children: [
+                            const Expanded(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: OlxLocationPill(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _buildFiltersButton(),
+                          ],
+                        ),
                         const SizedBox(height: 10),
                         _buildSearchBar(marketplace),
                       ],
@@ -196,7 +344,10 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding > 16 ? horizontalPadding - 16 : 0, vertical: 6.0),
-              child: const CategorySelector(),
+              child: CategorySelector(
+                categoryCounts:
+                    _computeCategoryCounts(marketplace, blockedIds),
+              ),
             ),
           ),
 
@@ -254,6 +405,8 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                         _buildSortByDropdown(marketplace),
                         const SizedBox(width: 10),
                       ],
+                      _buildViewModeToggle(),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
@@ -262,7 +415,7 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                           border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                         ),
                         child: Text(
-                          '${filteredListings.length} Deals',
+                          '${visibleListings.length} Deals',
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
@@ -276,83 +429,118 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
                     const SizedBox(height: 10),
                     _buildSortByDropdown(marketplace),
                   ],
+                  if (_filterState.activeCount > 0) ...[
+                    const SizedBox(height: 10),
+                    _buildActiveFilterChips(),
+                  ],
                 ],
               ),
             ),
           ),
 
-          // Responsive Listing Grid (4 columns on Desktop, 3 on tablet, 2 side-by-side on mobile)
-          filteredListings.isEmpty
-              ? SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 30.0),
-                    child: Center(
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFEFF6FF),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.location_city_rounded, size: 40, color: Color(0xFF3B82F6)),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            isAll
-                                ? 'No resale bookings found matching your search.'
-                                : 'No active resale ads in ${userLoc.city} right now.',
-                            style: const TextStyle(color: AppTheme.textDark, fontSize: 15, fontWeight: FontWeight.w700),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isAll
-                                ? 'Try clearing your category filter or search keywords.'
-                                : 'Switch to "All India" to see all verified hotel, venue & event deals across the country.',
-                            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          if (!isAll)
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              icon: const Icon(Icons.public_rounded, size: 16),
-                              label: const Text('Browse All India Deals', style: TextStyle(fontWeight: FontWeight.bold)),
-                              onPressed: () => marketplace.setAllLocations(),
-                            ),
-                        ],
+          // Responsive Listing Grid / Compact List View
+          if (marketplace.isLoading && visibleListings.isEmpty)
+            SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: screenWidth < 600 ? 12 : horizontalPadding,
+                vertical: 6,
+              ),
+              sliver: SliverGrid(
+                gridDelegate: _gridDelegate(screenWidth),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => const ListingCardSkeleton(),
+                  childCount: screenWidth >= 768 ? 8 : 6,
+                ),
+              ),
+            )
+          else if (visibleListings.isEmpty && baseFilteredListings.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16.0),
+                child: EmptyStateCard(
+                  icon: Icons.filter_alt_off_rounded,
+                  title: 'No deals match your Date & Budget filters.',
+                  subtitle:
+                      'Try widening your event date window or increasing your max budget.',
+                  primaryLabel: 'Clear Date & Budget Filters',
+                  primaryIcon: Icons.refresh_rounded,
+                  primaryButtonKey: const Key('clear_date_budget_filters_button'),
+                  onPrimary: _clearDateAndBudgetFilters,
+                ),
+              ),
+            )
+          else if (visibleListings.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 16.0),
+                child: EmptyStateCard(
+                  icon: Icons.location_city_rounded,
+                  title: isAll
+                      ? 'No resale bookings found matching your search.'
+                      : 'No active resale ads in ${userLoc.city} right now.',
+                  subtitle: isAll
+                      ? 'Try clearing your category filter or search keywords.'
+                      : 'Switch to "All India" to see all verified hotel, venue & event deals across the country.',
+                  primaryLabel: isAll ? null : 'Browse All India Deals',
+                  primaryIcon: Icons.public_rounded,
+                  onPrimary: isAll ? null : () => marketplace.setAllLocations(),
+                ),
+              ),
+            )
+          else if (_viewMode == 'list')
+            SliverPadding(
+              padding: EdgeInsets.symmetric(
+                horizontal: screenWidth < 600 ? 12 : horizontalPadding,
+                vertical: 6,
+              ),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isDesktop ? 880 : double.infinity,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: ListingCompactTile(listing: visibleListings[index]),
                       ),
                     ),
                   ),
-                )
-              : SliverPadding(
+                  childCount: visibleListings.length,
+                ),
+              ),
+            )
+          else
+            SliverPadding(
                   padding: EdgeInsets.symmetric(
                     horizontal: screenWidth < 600 ? 12 : horizontalPadding,
                     vertical: 6,
                   ),
                   sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: screenWidth >= 1100
-                          ? 4
-                          : screenWidth >= 768
-                              ? 3
-                              : 2, // 2 side-by-side ads on mobile
-                      mainAxisExtent: screenWidth >= 768 ? 320 : 252,
-                      crossAxisSpacing: screenWidth >= 768 ? 14 : 10,
-                      mainAxisSpacing: screenWidth >= 768 ? 14 : 10,
-                    ),
+                    gridDelegate: _gridDelegate(screenWidth),
                     delegate: SliverChildBuilderDelegate(
-                      (context, index) => ListingCard(listing: filteredListings[index]),
-                      childCount: filteredListings.length,
+                      (context, index) => ListingCard(listing: visibleListings[index]),
+                      childCount: visibleListings.length,
                     ),
                   ),
                 ),
+
+          if (marketplace.isLoadingMore)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: AppTheme.primaryGreen,
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           // Sleek, Edge-to-Edge Dark Marketplace Footer (OLX / Airbnb inspired)
           SliverToBoxAdapter(
@@ -371,6 +559,200 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
           ),
         ],
       ),
+      ),
+    );
+  }
+
+  Widget _buildFiltersButton() {
+    final activeCount = _filterState.activeCount;
+    final hasFilters = activeCount > 0;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const Key('feed_filters_button'),
+        onTap: _openFilterModal,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          decoration: BoxDecoration(
+            color: hasFilters ? AppTheme.lightMintBg : Colors.white,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(
+              color: hasFilters ? AppTheme.primaryGreen : const Color(0xFFE2E8F0),
+              width: 1.3,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.04),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.tune_rounded,
+                size: 16,
+                color: hasFilters ? AppTheme.primaryGreen : AppTheme.textDark,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                hasFilters ? 'Filters ($activeCount)' : 'Filters',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: hasFilters ? AppTheme.darkForest : AppTheme.textDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildViewModeToggle() {
+    return Container(
+      key: const Key('feed_view_mode_toggle'),
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildToggleIcon(
+            key: const Key('view_mode_grid_button'),
+            icon: Icons.grid_view_rounded,
+            tooltip: 'Grid View',
+            selected: _viewMode == 'grid',
+            onTap: () => _setViewMode('grid'),
+          ),
+          _buildToggleIcon(
+            key: const Key('view_mode_list_button'),
+            icon: Icons.view_list_rounded,
+            tooltip: 'Compact List View',
+            selected: _viewMode == 'list',
+            onTap: () => _setViewMode('list'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToggleIcon({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(7),
+        child: Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.primaryGreen : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: selected ? Colors.white : AppTheme.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterChips() {
+    final dateLabel = _filterState.dateChipLabel;
+    final budgetLabel = _filterState.budgetChipLabel;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (dateLabel != null)
+          InputChip(
+            label: Text(
+              dateLabel,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.darkForest,
+              ),
+            ),
+            backgroundColor: AppTheme.lightMintBg,
+            side: BorderSide(color: AppTheme.primaryGreen.withOpacity(0.4)),
+            deleteIcon: const Icon(
+              Icons.close_rounded,
+              size: 15,
+              color: AppTheme.darkForest,
+            ),
+            onDeleted: () => setState(() {
+              _filterState = _filterState.copyWith(
+                dateOption: EventDateFilterOption.any,
+                clearCustomRange: true,
+              );
+            }),
+          ),
+        if (budgetLabel != null)
+          InputChip(
+            label: Text(
+              budgetLabel,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.darkForest,
+              ),
+            ),
+            backgroundColor: AppTheme.lightMintBg,
+            side: BorderSide(color: AppTheme.primaryGreen.withOpacity(0.4)),
+            deleteIcon: const Icon(
+              Icons.close_rounded,
+              size: 15,
+              color: AppTheme.darkForest,
+            ),
+            onDeleted: () => setState(() {
+              _filterState = _filterState.copyWith(clearBudget: true);
+            }),
+          ),
+        TextButton(
+          onPressed: _clearDateAndBudgetFilters,
+          style: TextButton.styleFrom(
+            foregroundColor: AppTheme.primaryGreen,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: const Text(
+            'Clear filters',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
+    );
+  }
+
+  SliverGridDelegateWithFixedCrossAxisCount _gridDelegate(double screenWidth) {
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: screenWidth >= 1100
+          ? 4
+          : screenWidth >= 768
+              ? 3
+              : 2, // 2 side-by-side ads on mobile
+      mainAxisExtent: screenWidth >= 768 ? 320 : 252,
+      crossAxisSpacing: screenWidth >= 768 ? 14 : 10,
+      mainAxisSpacing: screenWidth >= 768 ? 14 : 10,
     );
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,6 +31,12 @@ class ChatNotificationProvider extends ChangeNotifier {
   /// Set of active threadIds involving this user (for showing badge on nav icon)
   final Set<String> _activeThreadIds = {};
 
+  /// threadId → known other participant userId (buyer or seller)
+  final Map<String, String> _threadOtherUserIds = {};
+
+  /// Currently blocked user IDs synced from [BlockProvider].
+  Set<String> _blockedUserIds = const <String>{};
+
   SharedPreferences? _prefs;
   RealtimeChannel? _channel;
   Timer? _pollingTimer;
@@ -44,11 +51,48 @@ class ChatNotificationProvider extends ChangeNotifier {
   /// Notifications for this thread will not show a floating banner to avoid distraction.
   String? _currentOpenThreadId;
 
-  /// Total unread messages across all private threads.
-  int get totalUnread => _unreadCounts.values.fold(0, (a, b) => a + b);
+  /// Total unread messages across all non-blocked private threads.
+  int get totalUnread {
+    int sum = 0;
+    _unreadCounts.forEach((threadId, count) {
+      if (!_isThreadBlocked(threadId)) {
+        sum += count;
+      }
+    });
+    return sum;
+  }
 
-  /// Unread count for a specific thread (or listing).
-  int unreadFor(String threadId) => _unreadCounts[threadId] ?? 0;
+  /// Unread count for a specific thread (returns 0 when the other user is blocked).
+  int unreadFor(String threadId) {
+    if (_isThreadBlocked(threadId)) return 0;
+    return _unreadCounts[threadId] ?? 0;
+  }
+
+  /// Updates blocked user IDs so unread badges & banners exclude blocked users immediately.
+  void setBlockedUserIds(Set<String> ids) {
+    if (setEquals(_blockedUserIds, ids)) return;
+    _blockedUserIds = Set<String>.unmodifiable(ids);
+    notifyListeners();
+  }
+
+  bool _isThreadBlocked(String threadId) {
+    if (_blockedUserIds.isEmpty) return false;
+    final knownOther = _threadOtherUserIds[threadId];
+    if (knownOther != null &&
+        knownOther.isNotEmpty &&
+        _blockedUserIds.contains(knownOther)) {
+      return true;
+    }
+    if (threadId.contains('_')) {
+      final buyerPart = threadId.split('_').last;
+      if (buyerPart.isNotEmpty &&
+          buyerPart != _currentUserId &&
+          _blockedUserIds.contains(buyerPart)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Set of active thread IDs.
   Set<String> get activeThreadIds => _activeThreadIds;
@@ -187,7 +231,18 @@ class ChatNotificationProvider extends ChangeNotifier {
         final isSender = senderId == _currentUserId;
 
         if (isBuyer || isSeller || isSender) {
-          _activeThreadIds.add(threadId);
+          if (isSeller && buyerId.isNotEmpty && buyerId != _currentUserId) {
+            _threadOtherUserIds[threadId] = buyerId;
+          } else if (senderId.isNotEmpty && senderId != _currentUserId) {
+            _threadOtherUserIds[threadId] = senderId;
+          }
+
+          final threadBlocked =
+              _isThreadBlocked(threadId) || _blockedUserIds.contains(senderId);
+
+          if (!threadBlocked) {
+            _activeThreadIds.add(threadId);
+          }
 
           // Calculate unread only if message was from the OTHER party
           if (senderId != _currentUserId && (isBuyer || isSeller)) {
@@ -197,8 +252,11 @@ class ChatNotificationProvider extends ChangeNotifier {
             if (createdAt.isAfter(lastSeen)) {
               counts[threadId] = (counts[threadId] ?? 0) + 1;
 
-              // If this is a new message discovered via polling that wasn't notified yet
-              if (!isFirstLoad && msgId.isNotEmpty && !_notifiedMessageIds.contains(msgId)) {
+              // Suppress heads-up notifications for blocked users
+              if (!threadBlocked &&
+                  !isFirstLoad &&
+                  msgId.isNotEmpty &&
+                  !_notifiedMessageIds.contains(msgId)) {
                 _notifiedMessageIds.add(msgId);
                 _triggerInAppNotification(
                   senderName: senderName,
@@ -267,6 +325,17 @@ class ChatNotificationProvider extends ChangeNotifier {
             }
 
             if (isBuyer || isSeller) {
+              if (isSeller && buyerId.isNotEmpty && buyerId != _currentUserId) {
+                _threadOtherUserIds[threadId] = buyerId;
+              } else if (senderId.isNotEmpty && senderId != _currentUserId) {
+                _threadOtherUserIds[threadId] = senderId;
+              }
+
+              if (_isThreadBlocked(threadId) ||
+                  _blockedUserIds.contains(senderId)) {
+                return;
+              }
+
               _activeThreadIds.add(threadId);
               final lastSeen = _lastSeen[threadId] ?? DateTime(2000);
               final createdAt = DateTime.tryParse(newRow['created_at']?.toString() ?? '') ?? DateTime.now();
@@ -355,6 +424,7 @@ class ChatNotificationProvider extends ChangeNotifier {
     _unreadCounts.clear();
     _lastSeen.clear();
     _activeThreadIds.clear();
+    _threadOtherUserIds.clear();
     _notifiedMessageIds.clear();
     _initialized = false;
     notifyListeners();

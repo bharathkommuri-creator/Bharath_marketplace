@@ -5,14 +5,43 @@ import '../../models/resale_listing.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
+import '../common/empty_state_card.dart';
 import '../common/share_ad_modal.dart';
 import '../detail/booking_detail_screen.dart';
 import '../seller/create_listing_screen.dart';
 import '../seller/edit_listing_screen.dart';
 import 'widgets/delete_ad_dialog.dart';
 
-class MyAdsScreen extends StatelessWidget {
+class MyAdsScreen extends StatefulWidget {
   const MyAdsScreen({super.key});
+
+  @override
+  State<MyAdsScreen> createState() => _MyAdsScreenState();
+}
+
+class _MyAdsScreenState extends State<MyAdsScreen> {
+  String _loadedForUserId = '';
+
+  Future<void> _refreshSellerData(
+    MarketplaceProvider marketplace,
+    String userId,
+  ) async {
+    if (userId.isEmpty) return;
+    await Future.wait([
+      marketplace.loadMyListings(userId),
+      marketplace.loadMyListingStats(),
+    ]);
+  }
+
+  void _openEditScreen(BuildContext context, ResaleListing listing) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
+        builder: (_) => EditListingScreen(listing: listing),
+      ),
+    );
+  }
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -44,6 +73,7 @@ class MyAdsScreen extends StatelessWidget {
     ResaleListing listing,
     MarketplaceProvider marketplace,
     String userId,
+    bool isExpired,
   ) {
     showModalBottomSheet(
       context: context,
@@ -103,30 +133,36 @@ class MyAdsScreen extends StatelessWidget {
               ),
 
               // 🔗 Share Ad
-              ListTile(
-                leading: const Icon(Icons.share_rounded, color: AppTheme.primaryGreen),
-                title: const Text('Share Ad', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Share on WhatsApp, social media or copy link', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                onTap: () {
-                  Navigator.pop(context);
-                  ShareAdModal.show(context, listing: listing);
-                },
-              ),
+              if (!isExpired)
+                ListTile(
+                  leading: const Icon(Icons.share_rounded, color: AppTheme.primaryGreen),
+                  title: const Text('Share Ad', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Share on WhatsApp, social media or copy link', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    ShareAdModal.show(context, listing: listing);
+                  },
+                ),
 
-              // ✏️ Edit Ad
+              // ✏️ Edit Ad / Update Date
               ListTile(
-                leading: const Icon(Icons.edit_rounded, color: Color(0xFF2563EB)),
-                title: const Text('Edit Listing', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Update price, date, or details', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                leading: Icon(
+                  isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
+                  color: isExpired ? const Color(0xFFB45309) : const Color(0xFF2563EB),
+                ),
+                title: Text(
+                  isExpired ? 'Update Date & Re-list' : 'Edit Listing',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  isExpired
+                      ? 'Pick a new future reservation date to show in feed again'
+                      : 'Update price, date, or details',
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
                 onTap: () {
                   Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
-                      builder: (_) => EditListingScreen(listing: listing),
-                    ),
-                  );
+                  _openEditScreen(context, listing);
                 },
               ),
 
@@ -152,6 +188,71 @@ class MyAdsScreen extends StatelessWidget {
     );
   }
 
+  /// Compact traction bar (`<N> view(s) • <M> chat(s)`) rendered on each seller ad card.
+  Widget _buildTractionBar(ListingStats stats) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.visibility_outlined,
+                size: 14.5,
+                color: Color(0xFF64748B),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                stats.viewsLabel,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ],
+          ),
+          const Text(
+            '•',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF94A3B8),
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.chat_bubble_outline_rounded,
+                size: 14,
+                color: Color(0xFF64748B),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                stats.chatsLabel,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF475569),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final marketplace = context.watch<MarketplaceProvider>();
@@ -159,10 +260,30 @@ class MyAdsScreen extends StatelessWidget {
     final isDesktop = MediaQuery.of(context).size.width >= 768;
 
     final userId = auth.currentProfile?.id ?? '';
+    if (userId.isNotEmpty && _loadedForUserId != userId) {
+      _loadedForUserId = userId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _refreshSellerData(context.read<MarketplaceProvider>(), userId);
+      });
+    } else if (userId.isEmpty && _loadedForUserId.isNotEmpty) {
+      _loadedForUserId = '';
+    }
+
     // Safety guard: never show all listings as "mine" — show empty state if no user
     final myAds = userId.isNotEmpty
         ? marketplace.userListings(userId)
         : <ResaleListing>[];
+    final nowUtc = DateTime.now().toUtc();
+    final expiredCount = myAds
+        .where(
+          (l) => MarketplaceProvider.isExpiredInIst(
+            l.booking.eventDate,
+            now: nowUtc,
+          ),
+        )
+        .length;
+    final activeCount = myAds.length - expiredCount;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -179,6 +300,14 @@ class MyAdsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              actions: [
+                if (userId.isNotEmpty)
+                  IconButton(
+                    tooltip: 'Refresh stats',
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                    onPressed: () => _refreshSellerData(marketplace, userId),
+                  ),
+              ],
             ),
       body: Center(
         child: Container(
@@ -223,7 +352,9 @@ class MyAdsScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${myAds.length} Active Listings in Marketplace',
+                            expiredCount == 0
+                                ? '${myAds.length} Active Listings in Marketplace'
+                                : '$activeCount Active • $expiredCount Date Passed',
                             style: const TextStyle(color: Colors.white70, fontSize: 13),
                           ),
                         ],
@@ -259,13 +390,35 @@ class MyAdsScreen extends StatelessWidget {
 
               const SizedBox(height: 20),
 
-              Text(
-                'My Active Advertisements (${myAds.length})',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textDark,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      expiredCount == 0
+                          ? 'My Active Advertisements (${myAds.length})'
+                          : 'My Advertisements (${myAds.length})',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textDark,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (isDesktop && userId.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => _refreshSellerData(marketplace, userId),
+                      icon: const Icon(Icons.refresh_rounded, size: 16),
+                      label: const Text(
+                        'Refresh Stats',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.primaryGreen,
+                      ),
+                    ),
+                ],
               ),
 
               const SizedBox(height: 12),
@@ -273,56 +426,59 @@ class MyAdsScreen extends StatelessWidget {
               // Ads List
               Expanded(
                 child: myAds.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.inventory_2_outlined, size: 64, color: AppTheme.textMuted),
-                            const SizedBox(height: 16),
-                            const Text(
-                              'You have not published any resale ads yet.',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                    ? EmptyStateCard(
+                        icon: Icons.inventory_2_outlined,
+                        title: 'You have not published any resale ads yet.',
+                        subtitle:
+                            'Have a non-refundable booking you cannot use? Resell it now!',
+                        primaryLabel: 'Publish Your First Ad',
+                        primaryIcon: Icons.add_rounded,
+                        onPrimary: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              settings: const RouteSettings(name: '/create-ad'),
+                              builder: (_) => const CreateListingScreen(),
                             ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Have a non-refundable booking you cannot use? Resell it now!',
-                              style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                            ),
-                            const SizedBox(height: 20),
-                            ElevatedButton.icon(
-                              onPressed: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    settings: const RouteSettings(name: '/create-ad'),
-                                    builder: (_) => const CreateListingScreen(),
-                                  ),
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('Publish Your First Ad', style: TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                          ],
-                        ),
-                      )
-                    : ListView.separated(
-                        itemCount: myAds.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final listing = myAds[index];
-
-                          if (isDesktop) {
-                            return _buildDesktopCard(context, listing, marketplace, userId);
-                          } else {
-                            return _buildMobileCard(context, listing, marketplace, userId);
-                          }
+                          );
                         },
+                      )
+                    : RefreshIndicator(
+                        color: AppTheme.primaryGreen,
+                        onRefresh: () => _refreshSellerData(marketplace, userId),
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: myAds.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 12),
+                          itemBuilder: (context, index) {
+                            final listing = myAds[index];
+                            final isExpired = MarketplaceProvider.isExpiredInIst(
+                              listing.booking.eventDate,
+                              now: nowUtc,
+                            );
+                            final stats = marketplace.statsForListing(listing.id);
+
+                            if (isDesktop) {
+                              return _buildDesktopCard(
+                                context,
+                                listing,
+                                marketplace,
+                                userId,
+                                stats: stats,
+                                isExpired: isExpired,
+                              );
+                            } else {
+                              return _buildMobileCard(
+                                context,
+                                listing,
+                                marketplace,
+                                userId,
+                                stats: stats,
+                                isExpired: isExpired,
+                              );
+                            }
+                          },
+                        ),
                       ),
               ),
             ],
@@ -337,116 +493,186 @@ class MyAdsScreen extends StatelessWidget {
     BuildContext context,
     ResaleListing listing,
     MarketplaceProvider marketplace,
-    String userId,
-  ) {
-    return Card(
-      elevation: 1,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.borderLight),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              settings: RouteSettings(name: '/ad?id=${listing.id}'),
-              builder: (_) => BookingDetailScreen(listing: listing),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.network(
-                  listing.booking.imageUrl,
-                  width: 64,
-                  height: 64,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+    String userId, {
+    required ListingStats stats,
+    required bool isExpired,
+  }) {
+    return Opacity(
+      opacity: isExpired ? 0.85 : 1.0,
+      child: Card(
+        elevation: isExpired ? 0 : 1,
+        color: isExpired ? const Color(0xFFF8FAFC) : Colors.white,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight,
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                settings: RouteSettings(name: '/ad?id=${listing.id}'),
+                builder: (_) => BookingDetailScreen(listing: listing),
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(
+                    listing.booking.imageUrl,
                     width: 64,
                     height: 64,
-                    color: AppTheme.lightMintBg,
-                    child: const Icon(Icons.event, color: AppTheme.primaryGreen, size: 28),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 64,
+                      height: 64,
+                      color: AppTheme.lightMintBg,
+                      child: const Icon(Icons.event, color: AppTheme.primaryGreen, size: 28),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppTheme.lightMintBg,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            listing.booking.category.toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.primaryGreen,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppTheme.lightMintBg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              listing.booking.category.toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.primaryGreen,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: Colors.green.shade200),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isExpired
+                                  ? const Color(0xFFFEF3C7)
+                                  : Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: isExpired
+                                    ? const Color(0xFFFDE68A)
+                                    : Colors.green.shade200,
+                              ),
+                            ),
+                            child: Text(
+                              isExpired ? '● Date Passed' : '● Active',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                color: isExpired
+                                    ? const Color(0xFFB45309)
+                                    : Colors.green,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                          child: const Text(
-                            '● Active',
-                            style: TextStyle(fontSize: 9.5, color: Colors.green, fontWeight: FontWeight.bold),
-                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        listing.booking.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: AppTheme.textDark,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      listing.booking.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: AppTheme.textDark,
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} • Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
-                      style: const TextStyle(
-                        color: AppTheme.primaryGreen,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
+                      const SizedBox(height: 3),
+                      Text(
+                        'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} • Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
+                        style: TextStyle(
+                          color: isExpired
+                              ? AppTheme.textMuted
+                              : AppTheme.primaryGreen,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                      const SizedBox(height: 7),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _buildTractionBar(stats),
+                          if (isExpired)
+                            InkWell(
+                              onTap: () => _openEditScreen(context, listing),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFFBEB),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFFDE68A)),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.event_repeat_rounded,
+                                      size: 13.5,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Update Date',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
 
-              // ⋮ Three-dot button in right corner
-              IconButton(
-                icon: const Icon(Icons.more_vert_rounded, color: AppTheme.textMuted, size: 20),
-                onPressed: () => _showAdOptions(context, listing, marketplace, userId),
-                tooltip: 'Ad options',
-                splashRadius: 20,
-              ),
-            ],
+                // ⋮ Three-dot button in right corner
+                IconButton(
+                  icon: const Icon(Icons.more_vert_rounded, color: AppTheme.textMuted, size: 20),
+                  onPressed: () =>
+                      _showAdOptions(context, listing, marketplace, userId, isExpired),
+                  tooltip: 'Ad options',
+                  splashRadius: 20,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -458,170 +684,209 @@ class MyAdsScreen extends StatelessWidget {
     BuildContext context,
     ResaleListing listing,
     MarketplaceProvider marketplace,
-    String userId,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.darkForest.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+    String userId, {
+    required ListingStats stats,
+    required bool isExpired,
+  }) {
+    return Opacity(
+      opacity: isExpired ? 0.86 : 1.0,
+      child: Container(
+        decoration: BoxDecoration(
+          color: isExpired ? const Color(0xFFF8FAFC) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight,
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14.0),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                listing.booking.imageUrl,
-                width: 90,
-                height: 90,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
+          boxShadow: [
+            BoxShadow(
+              color: AppTheme.darkForest.withOpacity(isExpired ? 0.02 : 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14.0),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  listing.booking.imageUrl,
                   width: 90,
                   height: 90,
-                  color: AppTheme.lightMintBg,
-                  child: const Icon(Icons.hotel, color: AppTheme.primaryGreen, size: 36),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    width: 90,
+                    height: 90,
+                    color: AppTheme.lightMintBg,
+                    child: const Icon(Icons.hotel, color: AppTheme.primaryGreen, size: 36),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppTheme.lightMintBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          listing.booking.category.toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primaryGreen,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppTheme.lightMintBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            listing.booking.category.toUpperCase(),
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryGreen,
+                            ),
                           ),
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isExpired
+                                ? const Color(0xFFFEF3C7)
+                                : Colors.green.shade50,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: isExpired
+                                  ? const Color(0xFFFDE68A)
+                                  : Colors.green.shade200,
+                            ),
+                          ),
+                          child: Text(
+                            isExpired
+                                ? '● Date Passed (Hidden from Feed)'
+                                : '● Active in Feed',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: isExpired
+                                  ? const Color(0xFFB45309)
+                                  : Colors.green,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      listing.booking.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Resale Price: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)}  •  Buyer Saves: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}% off)',
+                      style: TextStyle(
+                        color: isExpired
+                            ? AppTheme.textMuted
+                            : AppTheme.primaryGreen,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildTractionBar(stats),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+
+              // Action Buttons: View, Share (active only), Edit / Update Date, Delete
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.darkForest,
+                      side: const BorderSide(color: AppTheme.borderLight),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.visibility_outlined, size: 16),
+                    label: const Text('View', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          settings: RouteSettings(name: '/ad?id=${listing.id}'),
+                          builder: (_) => BookingDetailScreen(listing: listing),
+                        ),
+                      );
+                    },
+                  ),
+                  if (!isExpired) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Share Ad',
+                      icon: Container(
+                        padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.green.shade200),
+                          color: AppTheme.lightMintBg,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
                         ),
-                        child: const Text(
-                          '● Active in Feed',
-                          style: TextStyle(fontSize: 10, color: Colors.green, fontWeight: FontWeight.bold),
-                        ),
+                        child: const Icon(Icons.share_rounded, size: 16, color: AppTheme.primaryGreen),
                       ),
-                    ],
+                      onPressed: () => ShareAdModal.show(context, listing: listing),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isExpired
+                          ? const Color(0xFFFFFBEB)
+                          : const Color(0xFFEFF6FF),
+                      foregroundColor: isExpired
+                          ? const Color(0xFFB45309)
+                          : const Color(0xFF2563EB),
+                      elevation: 0,
+                      side: BorderSide(
+                        color: isExpired
+                            ? const Color(0xFFFDE68A)
+                            : const Color(0xFFBFDBFE),
+                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    icon: Icon(
+                      isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      isExpired ? 'Update Date' : 'Edit Ad',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    onPressed: () => _openEditScreen(context, listing),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    listing.booking.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Resale Price: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)}  •  Buyer Saves: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}% off)',
-                    style: const TextStyle(color: AppTheme.primaryGreen, fontWeight: FontWeight.w700, fontSize: 13),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.red.shade50,
+                      foregroundColor: Colors.red.shade700,
+                      elevation: 0,
+                      side: BorderSide(color: Colors.red.shade200),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                    label: const Text('Delete Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: () => _confirmDelete(context, listing, marketplace, userId),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 16),
-
-            // Action Buttons: View, Share, Edit, Delete
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppTheme.darkForest,
-                    side: const BorderSide(color: AppTheme.borderLight),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.visibility_outlined, size: 16),
-                  label: const Text('View', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        settings: RouteSettings(name: '/ad?id=${listing.id}'),
-                        builder: (_) => BookingDetailScreen(listing: listing),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Share Ad',
-                  icon: Container(
-                    padding: const EdgeInsets.all(7),
-                    decoration: BoxDecoration(
-                      color: AppTheme.lightMintBg,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                    ),
-                    child: const Icon(Icons.share_rounded, size: 16, color: AppTheme.primaryGreen),
-                  ),
-                  onPressed: () => ShareAdModal.show(context, listing: listing),
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFEFF6FF),
-                    foregroundColor: const Color(0xFF2563EB),
-                    elevation: 0,
-                    side: const BorderSide(color: Color(0xFFBFDBFE)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.edit_rounded, size: 16),
-                  label: const Text('Edit Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
-                        builder: (_) => EditListingScreen(listing: listing),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red.shade50,
-                    foregroundColor: Colors.red.shade700,
-                    elevation: 0,
-                    side: BorderSide(color: Colors.red.shade200),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                  label: const Text('Delete Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                  onPressed: () => _confirmDelete(context, listing, marketplace, userId),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

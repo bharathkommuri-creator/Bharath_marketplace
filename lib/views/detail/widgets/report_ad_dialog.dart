@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../models/resale_listing.dart';
+import '../../../providers/block_provider.dart';
 import '../../../theme/app_theme.dart';
 
 typedef ReportSubmitCallback = Future<void> Function({
@@ -11,6 +13,16 @@ typedef ReportSubmitCallback = Future<void> Function({
 });
 
 enum _ReportOutcome { submitted, duplicate }
+
+class _ReportDialogResult {
+  final _ReportOutcome outcome;
+  final bool alsoBlockSeller;
+
+  const _ReportDialogResult({
+    required this.outcome,
+    required this.alsoBlockSeller,
+  });
+}
 
 class ReportAdDialog extends StatefulWidget {
   final ResaleListing listing;
@@ -33,13 +45,15 @@ class ReportAdDialog extends StatefulWidget {
     'Other',
   ];
 
-  static Future<void> show(
+  /// Shows the Report Listing dialog. Returns `true` if the seller was also
+  /// blocked during report submission so the caller can pop the detail screen.
+  static Future<bool> show(
     BuildContext context, {
     required ResaleListing listing,
     required String reporterId,
     ReportSubmitCallback? onSubmit,
   }) async {
-    final outcome = await showDialog<_ReportOutcome>(
+    final result = await showDialog<_ReportDialogResult>(
       context: context,
       builder: (_) => ReportAdDialog(
         listing: listing,
@@ -48,27 +62,55 @@ class ReportAdDialog extends StatefulWidget {
       ),
     );
 
-    if (!context.mounted || outcome == null) return;
+    if (!context.mounted || result == null) return false;
 
-    if (outcome == _ReportOutcome.submitted) {
+    bool blockedSeller = false;
+    if (result.alsoBlockSeller &&
+        listing.sellerId.trim().isNotEmpty &&
+        listing.sellerId != reporterId) {
+      final blockProvider = Provider.of<BlockProvider?>(context, listen: false);
+      if (blockProvider != null) {
+        blockedSeller = await blockProvider.blockUser(
+          listing.sellerId,
+          currentUserId: reporterId,
+        );
+      }
+    }
+
+    if (!context.mounted) return blockedSeller;
+
+    final sellerLabel = listing.sellerName.trim().isNotEmpty
+        ? listing.sellerName.trim()
+        : 'the seller';
+
+    if (result.outcome == _ReportOutcome.submitted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Thank you. Your report has been submitted for review.',
+            blockedSeller
+                ? 'Report submitted and $sellerLabel has been blocked.'
+                : 'Thank you. Your report has been submitted for review.',
           ),
           backgroundColor: AppTheme.primaryGreen,
           behavior: SnackBarBehavior.floating,
         ),
       );
-    } else if (outcome == _ReportOutcome.duplicate) {
+    } else if (result.outcome == _ReportOutcome.duplicate) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('You have already reported this listing.'),
-          backgroundColor: Colors.orange.shade800,
+          content: Text(
+            blockedSeller
+                ? 'You already reported this listing. $sellerLabel has now been blocked.'
+                : 'You have already reported this listing.',
+          ),
+          backgroundColor:
+              blockedSeller ? AppTheme.primaryGreen : Colors.orange.shade800,
           behavior: SnackBarBehavior.floating,
         ),
       );
     }
+
+    return blockedSeller;
   }
 
   static bool isDuplicateReportError(Object error) {
@@ -92,6 +134,7 @@ class ReportAdDialog extends StatefulWidget {
 class _ReportAdDialogState extends State<ReportAdDialog> {
   String _selectedReason = ReportAdDialog.reasons.first;
   final TextEditingController _detailsController = TextEditingController();
+  bool _alsoBlockSeller = false;
   bool _isSubmitting = false;
   String? _errorText;
 
@@ -128,12 +171,22 @@ class _ReportAdDialogState extends State<ReportAdDialog> {
       }
 
       if (mounted) {
-        Navigator.of(context).pop(_ReportOutcome.submitted);
+        Navigator.of(context).pop(
+          _ReportDialogResult(
+            outcome: _ReportOutcome.submitted,
+            alsoBlockSeller: _alsoBlockSeller,
+          ),
+        );
       }
     } catch (e) {
       if (ReportAdDialog.isDuplicateReportError(e)) {
         if (mounted) {
-          Navigator.of(context).pop(_ReportOutcome.duplicate);
+          Navigator.of(context).pop(
+            _ReportDialogResult(
+              outcome: _ReportOutcome.duplicate,
+              alsoBlockSeller: _alsoBlockSeller,
+            ),
+          );
         }
         return;
       }
@@ -253,6 +306,48 @@ class _ReportAdDialogState extends State<ReportAdDialog> {
                   ),
                 ),
               ),
+              if (widget.listing.sellerId.trim().isNotEmpty &&
+                  widget.listing.sellerId != widget.reporterId) ...[
+                const SizedBox(height: 8),
+                Material(
+                  color: const Color(0xFFF8FAFC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: CheckboxListTile(
+                    value: _alsoBlockSeller,
+                    activeColor: Colors.red.shade700,
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    title: const Text(
+                      'Also block this seller?',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textDark,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Hide their listings and prevent them from messaging you',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                    onChanged: _isSubmitting
+                        ? null
+                        : (val) => setState(
+                              () => _alsoBlockSeller = val ?? false,
+                            ),
+                  ),
+                ),
+              ],
               if (_errorText != null) ...[
                 const SizedBox(height: 6),
                 Text(

@@ -5,6 +5,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'providers/auth_provider.dart';
+import 'providers/block_provider.dart';
 import 'providers/chat_notification_provider.dart';
 import 'providers/marketplace_provider.dart';
 import 'providers/navigation_provider.dart';
@@ -91,6 +92,14 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
     navigatorKey: InAppNotificationService.navigatorKey,
   );
   late final MarketplaceProvider _marketplaceProvider = MarketplaceProvider();
+  late final ChatNotificationProvider _chatNotificationProvider =
+      ChatNotificationProvider();
+  late final BlockProvider _blockProvider = BlockProvider(
+    onBlockedIdsChanged: (ids) {
+      _marketplaceProvider.setBlockedSellerIds(ids);
+      _chatNotificationProvider.setBlockedUserIds(ids);
+    },
+  );
   late final String _initialRouteName;
 
   @override
@@ -136,6 +145,9 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
     WidgetsBinding.instance.removeObserver(this);
     _marketplaceProvider.onUserCategoryChanged = null;
     _navigationProvider.onSyncCategory = null;
+    _blockProvider.onBlockedIdsChanged = null;
+    _blockProvider.dispose();
+    _chatNotificationProvider.dispose();
     _marketplaceProvider.dispose();
     _navigationProvider.dispose();
     super.dispose();
@@ -209,9 +221,18 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
       providers: [
         ChangeNotifierProvider.value(value: _navigationProvider),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, BlockProvider>(
+          create: (_) => _blockProvider,
+          update: (_, auth, block) {
+            final provider = block ?? _blockProvider;
+            final uid = auth.isLoggedIn ? auth.currentProfile?.id : null;
+            provider.syncAuthUser(uid);
+            return provider;
+          },
+        ),
         ChangeNotifierProvider.value(value: _marketplaceProvider),
         ChangeNotifierProvider(create: (_) => TransferProvider()),
-        ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ChangeNotifierProvider.value(value: _chatNotificationProvider),
       ],
       child: MaterialApp(
         title: 'ResaleHub - Booking Resale Marketplace',
@@ -259,8 +280,11 @@ class _AuthGateState extends State<AuthGate> {
       _wasLoggedIn = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        context.read<BlockProvider>().reset();
         context.read<ChatNotificationProvider>().reset();
-        context.read<MarketplaceProvider>().loadListings();
+        final marketplace = context.read<MarketplaceProvider>();
+        marketplace.clearSellerState();
+        marketplace.loadListings();
       });
     }
     if (auth.isLoggedIn) {
@@ -271,7 +295,13 @@ class _AuthGateState extends State<AuthGate> {
       final userId = profile?.id ?? '';
       if (justLoggedIn) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) context.read<MarketplaceProvider>().loadListings();
+          if (!mounted) return;
+          final marketplace = context.read<MarketplaceProvider>();
+          marketplace.loadListings();
+          if (userId.isNotEmpty) {
+            marketplace.loadMyListings(userId);
+            marketplace.loadMyListingStats();
+          }
         });
       }
       if (userId.isNotEmpty) {

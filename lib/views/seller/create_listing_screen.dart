@@ -9,6 +9,9 @@ import '../../services/image_processing_service.dart';
 import '../../services/location_service.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/char_counter_pill.dart';
+import 'widgets/deposit_recovery_indicator.dart';
+import 'widgets/map_url_input_field.dart';
 
 class CreateListingScreen extends StatefulWidget {
   const CreateListingScreen({super.key});
@@ -49,7 +52,22 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _originalPriceController.addListener(_onPricingChanged);
+    _depositPaidController.addListener(_onPricingChanged);
+    _resalePriceController.addListener(_onPricingChanged);
+  }
+
+  void _onPricingChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _originalPriceController.removeListener(_onPricingChanged);
+    _depositPaidController.removeListener(_onPricingChanged);
+    _resalePriceController.removeListener(_onPricingChanged);
     _titleController.dispose();
     _providerController.dispose();
     _providerPhoneController.dispose();
@@ -427,31 +445,18 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                             const SizedBox(height: 16),
                             _buildResalePriceField(),
                           ],
-                          if (_calculatedDiscount > 0) ...[
-                            const SizedBox(height: 14),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: AppTheme.lightMintBg,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.local_offer_rounded, color: AppTheme.primaryGreen, size: 18),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Calculated Savings for Buyer: -$_calculatedDiscount% OFF',
-                                    style: const TextStyle(
-                                      color: AppTheme.primaryGreen,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                          const SizedBox(height: 14),
+                          DepositRecoveryIndicator(
+                            originalPrice: double.tryParse(
+                                    _originalPriceController.text.trim()) ??
+                                0,
+                            depositPaid: double.tryParse(
+                                    _depositPaidController.text.trim()) ??
+                                0,
+                            resalePrice: double.tryParse(
+                                    _resalePriceController.text.trim()) ??
+                                0,
+                          ),
                         ],
                       ),
                     ),
@@ -736,7 +741,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          validator: (v) => v == null || v.trim().isEmpty ? 'Title is required' : null,
+          validator: ListingFieldValidators.validateTitle,
+        ),
+        CharCounterPill(
+          controller: _titleController,
+          minLength: ListingFieldValidators.titleMinLength,
+          maxLength: ListingFieldValidators.titleMaxLength,
         ),
       ],
     );
@@ -947,32 +957,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   }
 
   Widget _buildMapUrlField() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF166534)),
-            SizedBox(width: 4),
-            Text(
-              'Google Maps Location Link (Optional)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.textDark),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        TextFormField(
-          controller: _mapUrlController,
-          decoration: InputDecoration(
-            hintText: 'e.g. https://maps.app.goo.gl/... or paste Google Maps link',
-            hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-            prefixIcon: const Icon(Icons.map_rounded, color: AppTheme.primaryGreen, size: 20),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        ),
-      ],
-    );
+    return MapUrlInputField(controller: _mapUrlController);
   }
 
   Widget _buildDatePicker(BuildContext context) {
@@ -1114,7 +1099,6 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         TextFormField(
           controller: _descriptionController,
           maxLines: 3,
-          maxLength: 500,
           decoration: InputDecoration(
             hintText: 'e.g. Deluxe Room with complimentary buffet breakfast, ocean view balcony, airport pickup, and access to private beach club included in reservation.',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
@@ -1122,8 +1106,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          validator: (v) =>
-              v == null || v.trim().isEmpty ? 'Description is required' : null,
+          validator: ListingFieldValidators.validateDescription,
+        ),
+        CharCounterPill(
+          controller: _descriptionController,
+          maxLength: ListingFieldValidators.descriptionMaxLength,
         ),
       ],
     );
@@ -1138,7 +1125,6 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         TextFormField(
           controller: _reasonController,
           maxLines: 2,
-          maxLength: 200,
           decoration: InputDecoration(
             hintText: 'e.g. Sudden travel date change / Unable to attend the event.',
             hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
@@ -1146,8 +1132,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
           ),
-          validator: (v) =>
-              v == null || v.trim().isEmpty ? 'Reason for reselling is required' : null,
+          validator: ListingFieldValidators.validateReason,
+        ),
+        CharCounterPill(
+          controller: _reasonController,
+          minLength: ListingFieldValidators.reasonMinLength,
+          maxLength: ListingFieldValidators.reasonMaxLength,
         ),
       ],
     );
@@ -1158,6 +1148,20 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     setState(() {
       final selected = _pickedPhotos.removeAt(index);
       _pickedPhotos.insert(0, selected);
+    });
+  }
+
+  void _swapPhotos(int fromIndex, int toIndex) {
+    if (fromIndex < 0 ||
+        fromIndex >= _pickedPhotos.length ||
+        toIndex < 0 ||
+        toIndex >= _pickedPhotos.length) {
+      return;
+    }
+    setState(() {
+      final temp = _pickedPhotos[fromIndex];
+      _pickedPhotos[fromIndex] = _pickedPhotos[toIndex];
+      _pickedPhotos[toIndex] = temp;
     });
   }
 
@@ -1203,6 +1207,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
           'Tap "Set Cover" on any photo to choose your Cover image. Raw photos up to 10 MB are auto-compressed & watermarked.',
           style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
         ),
+        const SizedBox(height: 8),
+        const PhotoPrivacyTipStrip(),
         const SizedBox(height: 10),
         if (_isUploading && _uploadProgressText.isNotEmpty)
           Container(
@@ -1308,129 +1314,183 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
               runSpacing: 10,
               children: [
                 for (int i = 0; i < count; i++)
-                  Stack(
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      GestureDetector(
-                        onTap: (_isUploading || i == 0) ? null : () => _setAsCover(i),
-                        child: MouseRegion(
-                          cursor: (_isUploading || i == 0)
-                              ? SystemMouseCursors.basic
-                              : SystemMouseCursors.click,
-                          child: Container(
-                            width: 108,
-                            height: 108,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: i == 0 ? emeraldBright : AppTheme.borderLight,
-                                width: i == 0 ? 2.2 : 1,
-                              ),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.memory(
-                                _pickedPhotos[i],
+                      Stack(
+                        children: [
+                          GestureDetector(
+                            onTap: (_isUploading || i == 0) ? null : () => _setAsCover(i),
+                            child: MouseRegion(
+                              cursor: (_isUploading || i == 0)
+                                  ? SystemMouseCursors.basic
+                                  : SystemMouseCursors.click,
+                              child: Container(
                                 width: 108,
                                 height: 108,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (i == 0)
-                        Positioned(
-                          top: 6,
-                          left: 6,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [emeraldDeep, emeraldBright],
-                              ),
-                              borderRadius: BorderRadius.circular(6),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.25),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.star_rounded, size: 11, color: Colors.white),
-                                SizedBox(width: 2.5),
-                                Text(
-                                  'Cover',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: i == 0 ? emeraldBright : AppTheme.borderLight,
+                                    width: i == 0 ? 2.2 : 1,
                                   ),
                                 ),
-                              ],
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Image.memory(
+                                    _pickedPhotos[i],
+                                    width: 108,
+                                    height: 108,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        )
-                      else
-                        Positioned(
-                          left: 5,
-                          right: 5,
-                          bottom: 5,
-                          child: InkWell(
-                            onTap: _isUploading ? null : () => _setAsCover(i),
-                            borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 3.5),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.68),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.star_border_rounded, size: 11, color: emeraldBright),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Set Cover',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w700,
+                          if (i == 0)
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [emeraldDeep, emeraldBright],
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.25),
+                                      blurRadius: 4,
                                     ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.star_rounded, size: 11, color: Colors.white),
+                                    SizedBox(width: 2.5),
+                                    Text(
+                                      'Cover',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            Positioned(
+                              left: 5,
+                              right: 5,
+                              bottom: 5,
+                              child: InkWell(
+                                onTap: _isUploading ? null : () => _setAsCover(i),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 3.5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withOpacity(0.68),
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
-                                ],
+                                  child: const Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.star_border_rounded, size: 11, color: emeraldBright),
+                                      SizedBox(width: 3),
+                                      Text(
+                                        'Set Cover',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            top: 5,
+                            right: 5,
+                            child: InkWell(
+                              onTap: _isUploading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _pickedPhotos.removeAt(i);
+                                      });
+                                    },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.68),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      Positioned(
-                        top: 5,
-                        right: 5,
-                        child: InkWell(
-                          onTap: _isUploading
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _pickedPhotos.removeAt(i);
-                                  });
-                                },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.68),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.close_rounded,
-                              size: 14,
-                              color: Colors.white,
-                            ),
+                        ],
+                      ),
+                      if (count > 1) ...[
+                        const SizedBox(height: 4),
+                        SizedBox(
+                          width: 108,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              IconButton(
+                                tooltip: 'Move left',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
+                                iconSize: 18,
+                                icon: Icon(
+                                  Icons.chevron_left_rounded,
+                                  color: (_isUploading || i == 0)
+                                      ? const Color(0xFFCBD5E1)
+                                      : AppTheme.textDark,
+                                ),
+                                onPressed: (_isUploading || i == 0)
+                                    ? null
+                                    : () => _swapPhotos(i, i - 1),
+                              ),
+                              Text(
+                                '${i + 1}/$count',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Move right',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 30, minHeight: 26),
+                                iconSize: 18,
+                                icon: Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: (_isUploading || i == count - 1)
+                                      ? const Color(0xFFCBD5E1)
+                                      : AppTheme.textDark,
+                                ),
+                                onPressed: (_isUploading || i == count - 1)
+                                    ? null
+                                    : () => _swapPhotos(i, i + 1),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 if (canAddMore)
