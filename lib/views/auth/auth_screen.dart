@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../models/profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/social_sign_in_buttons.dart';
 
 class AuthScreen extends StatefulWidget {
   /// When true (screen was pushed from a guest action such as the top-right
@@ -417,6 +418,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   _buildLoginFormView(context)
                 else
                   _buildSignupFormView(context),
+
+                const SizedBox(height: 20),
+
+                // Google (all platforms) + Apple (iOS/macOS) social sign-in
+                const SocialSignInButtons(),
 
                 const SizedBox(height: 20),
 

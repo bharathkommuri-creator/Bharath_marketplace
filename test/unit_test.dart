@@ -5,13 +5,17 @@ import 'package:image/image.dart' as img;
 import 'package:resale_marketplace/models/booking.dart';
 import 'package:resale_marketplace/models/profile.dart';
 import 'package:resale_marketplace/models/resale_listing.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:resale_marketplace/config/oauth_config.dart';
 import 'package:resale_marketplace/providers/auth_provider.dart';
+import 'package:resale_marketplace/services/social_auth_service.dart';
 import 'package:resale_marketplace/providers/block_provider.dart';
 import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/image_processing_service.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
 import 'package:resale_marketplace/views/detail/widgets/report_ad_dialog.dart';
+import 'package:resale_marketplace/views/feed/widgets/recently_transferred_strip.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -788,6 +792,188 @@ void main() {
         ),
         isTrue,
       );
+    });
+  });
+
+  group('TC-ADMIN: Profile.isAdmin parsing', () {
+    test('TC-ADMIN-003: isAdmin defaults to false when absent or null', () {
+      final base = {'id': 'u1', 'email': 'a@b.in', 'full_name': 'A', 'role': 'buyer'};
+      expect(Profile.fromJson(base).isAdmin, isFalse);
+      expect(Profile.fromJson({...base, 'is_admin': null}).isAdmin, isFalse);
+      expect(Profile.fromJson({...base, 'is_admin': true}).isAdmin, isTrue);
+      expect(Profile.fromJson({...base, 'is_admin': true}).copyWith(fullName: 'B').isAdmin, isTrue);
+      expect(Profile.fromJson({...base, 'is_admin': true}).toJson().containsKey('is_admin'), isFalse);
+    });
+  });
+
+  group('TC-EXIT: Exit Reason Mapping & Anonymized Transferred Deals', () {
+    test('TC-EXIT-001: Transfer & Delete exit reasons map to canonical analytics codes and trim notes', () {
+      // Transfer modal reasons
+      expect(
+        MarketplaceProvider.normalizeTransferExitReason('transferred_on_resalehub'),
+        equals('transferred_on_resalehub'),
+      );
+      expect(
+        MarketplaceProvider.normalizeTransferExitReason('transferred_outside'),
+        equals('transferred_outside'),
+      );
+      expect(
+        MarketplaceProvider.normalizeTransferExitReason('unknown_value'),
+        equals('transferred_on_resalehub'),
+      );
+
+      // Delete modal reasons (current + legacy aliases)
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('host_refunded_or_rescheduled'),
+        equals('host_refunded_or_rescheduled'),
+      );
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('provider_refunded'),
+        equals('host_refunded_or_rescheduled'),
+      );
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('decided_to_use'),
+        equals('decided_to_use'),
+      );
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('plans_changed'),
+        equals('decided_to_use'),
+      );
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('transferred_elsewhere'),
+        equals('transferred_outside'),
+      );
+      expect(
+        MarketplaceProvider.normalizeDeleteExitReason('other'),
+        equals('other'),
+      );
+
+      // Note sanitization
+      expect(MarketplaceProvider.sanitizeExitNote('   '), isNull);
+      expect(MarketplaceProvider.sanitizeExitNote(null), isNull);
+      expect(
+        MarketplaceProvider.sanitizeExitNote('  Smooth handover!  '),
+        equals('Smooth handover!'),
+      );
+      expect(
+        MarketplaceProvider.sanitizeExitNote('x' * 250, maxChars: 200)!.length,
+        equals(200),
+      );
+    });
+
+    test('TC-EXIT-002: RecentTransferredDeal computes anonymized savings & discount percentage accurately', () {
+      final calc = RecentTransferredDeal.computeSavings(
+        originalPrice: 33000,
+        resalePrice: 19000,
+      );
+      expect(calc.savingsAmount, equals(14000));
+      expect(calc.discountPercent, equals(42));
+
+      // Guard invalid or non-discounted pricing
+      final invalid = RecentTransferredDeal.computeSavings(
+        originalPrice: 10000,
+        resalePrice: 12000,
+      );
+      expect(invalid.savingsAmount, equals(0));
+      expect(invalid.discountPercent, equals(0));
+
+      final deal = RecentTransferredDeal.fromJson({
+        'category': 'Hotels',
+        'city': 'Goa',
+        'original_price': 33000,
+        'resale_price': 19000,
+        'transferred_at': '2026-12-14T10:00:00Z',
+      });
+      expect(deal.category, equals('Hotels'));
+      expect(deal.city, equals('Goa'));
+      expect(deal.savingsAmount, equals(14000));
+      expect(deal.discountPercent, equals(42));
+
+      final refNow = DateTime.utc(2026, 12, 16, 10, 0, 0);
+      expect(
+        RecentlyTransferredStrip.formatRelativeAge(deal.transferredAt, now: refNow),
+        equals('2d ago'),
+      );
+    });
+
+    test('TC-EXIT-003: ResaleListing preserves isTransferred across fromJson and copyWith', () {
+      final base = MockDataService.getInitialListings().first;
+      expect(base.isTransferred, isFalse);
+
+      final closed = base.copyWith(
+        isTransferred: true,
+        transferredAt: DateTime.utc(2026, 12, 16),
+      );
+      expect(closed.isTransferred, isTrue);
+      expect(closed.transferredAt, isNotNull);
+    });
+  });
+
+  group('TC-SOCIAL: Google / Apple sign-in helpers', () {
+    test('TC-SOCIAL-001: Apple nonce is random, URL-safe, and SHA-256 hashing is correct', () {
+      final a = SocialAuthService.generateRawNonce();
+      final b = SocialAuthService.generateRawNonce();
+      expect(a.length, equals(32));
+      expect(a, isNot(equals(b)));
+      expect(RegExp(r'^[0-9A-Za-z\-._]+$').hasMatch(a), isTrue);
+      // Known SHA-256 vector for "abc"
+      expect(
+        SocialAuthService.sha256OfString('abc'),
+        equals('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'),
+      );
+    });
+
+    test('TC-SOCIAL-002: Apple first-login name is combined cleanly or null when empty', () {
+      expect(SocialAuthService.combineAppleName('Ravi', 'Kumar'), equals('Ravi Kumar'));
+      expect(SocialAuthService.combineAppleName('  Ravi ', null), equals('Ravi'));
+      expect(SocialAuthService.combineAppleName(null, ' Kumar'), equals('Kumar'));
+      expect(SocialAuthService.combineAppleName('', '  '), isNull);
+      expect(SocialAuthService.combineAppleName(null, null), isNull);
+    });
+
+    test('TC-SOCIAL-003: OAuth config resolves web redirect with trailing slash and flags missing native IDs', () {
+      expect(
+        OAuthConfig.resolveWebRedirectUrl(configured: '', origin: 'http://localhost:8080'),
+        equals('http://localhost:8080/'),
+      );
+      expect(
+        OAuthConfig.resolveWebRedirectUrl(
+          configured: ' https://resalehub.in ',
+          origin: 'http://localhost:8080',
+        ),
+        equals('https://resalehub.in/'),
+      );
+      // Deep-linked ad page returns guest right back to that listing after OAuth
+      expect(
+        OAuthConfig.resolveWebRedirectUrl(
+          configured: '',
+          currentUri: Uri.parse('https://resalehub.in/ad?id=ad-99&code=stale'),
+        ),
+        equals('https://resalehub.in/ad?id=ad-99'),
+      );
+      // Hash-routed deep link preserves /#/ad?id=... with leading slash after port
+      expect(
+        OAuthConfig.resolveWebRedirectUrl(
+          configured: '',
+          currentUri: Uri.parse('http://localhost:8080/#/ad?id=ad-77'),
+        ),
+        equals('http://localhost:8080/#/ad?id=ad-77'),
+      );
+      // Direct /login route resets cleanly to root origin with trailing slash
+      expect(
+        OAuthConfig.resolveWebRedirectUrl(
+          configured: '',
+          currentUri: Uri.parse('https://resalehub.in/login'),
+        ),
+        equals('https://resalehub.in/'),
+      );
+
+      // Android needs only the web client ID
+      expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.android, webClientId: '', iosClientId: ''), isFalse);
+      expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.android, webClientId: 'w', iosClientId: ''), isTrue);
+      // iOS needs both
+      expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.iOS, webClientId: 'w', iosClientId: ''), isFalse);
+      expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.iOS, webClientId: 'w', iosClientId: 'i'), isTrue);
     });
   });
 }

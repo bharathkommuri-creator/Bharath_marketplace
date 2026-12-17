@@ -14,6 +14,7 @@ import 'services/in_app_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'views/auth/auth_guard.dart';
 import 'views/auth/auth_screen.dart';
+import 'views/admin/admin_moderation_screen.dart';
 import 'views/navigation/main_navigation_shell.dart';
 import 'views/navigation/page_route_resolvers.dart';
 import 'views/seller/create_listing_screen.dart';
@@ -117,8 +118,14 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
 
     final platformDefault =
         WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+    final isOAuthCallbackFragment =
+        platformDefault.contains('access_token=') ||
+            platformDefault.startsWith('code=') ||
+            platformDefault.contains('error_description=');
     _initialRouteName =
-        platformDefault.isNotEmpty ? platformDefault : '/';
+        (platformDefault.isNotEmpty && !isOAuthCallbackFragment)
+            ? platformDefault
+            : '/';
 
     final initialUri = Uri.tryParse(_initialRouteName);
     final seededTab =
@@ -177,6 +184,9 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
       page = AuthGuard(child: ChatPageResolver(listingId: id));
     } else if (path == '/create-ad') {
       page = const AuthGuard(child: CreateListingScreen());
+    } else if (path == '/admin') {
+      // Role-gated inside the screen: non-admins see "Access Restricted".
+      page = const AdminModerationScreen();
     } else if (path == '/login') {
       page = const AuthScreen(popOnLogin: true);
     } else {
@@ -204,6 +214,7 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
     if (path == '/ad' ||
         path == '/chat' ||
         path == '/create-ad' ||
+        path == '/admin' ||
         path == '/login') {
       return <Route<dynamic>>[
         _generateRoute(const RouteSettings(name: '/')),

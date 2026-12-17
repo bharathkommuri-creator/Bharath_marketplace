@@ -11,14 +11,17 @@ import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/navigation_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
+import 'package:resale_marketplace/views/admin/admin_moderation_screen.dart';
 import 'package:resale_marketplace/views/auth/auth_guard.dart';
 import 'package:resale_marketplace/views/auth/auth_screen.dart';
+import 'package:resale_marketplace/views/auth/widgets/social_sign_in_buttons.dart';
 import 'package:resale_marketplace/views/detail/booking_detail_screen.dart';
 import 'package:resale_marketplace/views/detail/widgets/report_ad_dialog.dart';
 import 'package:resale_marketplace/views/detail/widgets/tri_party_status_stepper.dart';
 import 'package:resale_marketplace/views/feed/marketplace_feed_screen.dart';
 import 'package:resale_marketplace/views/feed/widgets/category_selector.dart';
 import 'package:resale_marketplace/views/feed/widgets/how_it_works_banner.dart';
+import 'package:resale_marketplace/views/feed/widgets/recently_transferred_strip.dart';
 import 'package:resale_marketplace/views/feed/widgets/listing_card.dart';
 import 'package:resale_marketplace/views/navigation/main_navigation_shell.dart';
 import 'package:resale_marketplace/views/profile/profile_account_screen.dart';
@@ -841,5 +844,197 @@ void main() {
     expect(find.text('Chat with Seller'), findsNothing);
     expect(find.text('Unblock'), findsOneWidget);
   });
+
+  testWidgets('TC-ADMIN-001: Guests and non-admins see Access Restricted and no admin tile',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Guest
+    final guest = AuthProvider();
+    addTearDown(guest.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        key: const ValueKey('guest'),
+        value: guest,
+        child: const MaterialApp(home: AdminModerationScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Access Restricted'), findsOneWidget);
+    expect(find.text('Back to Home'), findsOneWidget);
+    expect(find.text('Founder Moderation Panel'), findsNothing);
+
+    // Logged-in regular user
+    final regular = _FakeAuthProviderWithAvatar(
+      Profile(
+        id: 'u-regular',
+        email: 'regular@resalehub.in',
+        fullName: 'Regular User',
+        role: UserRole.buyer,
+      ),
+    );
+    addTearDown(regular.dispose);
+    final marketplace = MarketplaceProvider();
+    addTearDown(marketplace.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        key: const ValueKey('regular'),
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: regular),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: AdminModerationScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Access Restricted'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        key: const ValueKey('regular_profile'),
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: regular),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: ProfileAccountScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Founder Moderation Panel'), findsNothing);
+  });
+
+  testWidgets('TC-ADMIN-002: Admin tile appears on My Account only for admins',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final admin = _FakeAdminAuthProvider(
+      Profile(
+        id: 'u-admin',
+        email: 'founder@resalehub.in',
+        fullName: 'Founder',
+        role: UserRole.buyer,
+        isAdmin: true,
+      ),
+    );
+    addTearDown(admin.dispose);
+    final marketplace = MarketplaceProvider();
+    addTearDown(marketplace.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: admin),
+          ChangeNotifierProvider<MarketplaceProvider>.value(value: marketplace),
+          ChangeNotifierProvider(create: (_) => ChatNotificationProvider()),
+        ],
+        child: const MaterialApp(home: ProfileAccountScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Founder Moderation Panel'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Founder Moderation Panel'), findsOneWidget);
+  });
+
+  testWidgets('TC-EXIT-004: RecentlyTransferredStrip hides when empty and renders anonymized savings cards',
+      (WidgetTester tester) async {
+    // 1. Empty list -> hidden completely
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: RecentlyTransferredStrip(deals: []),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Recently Transferred on ResaleHub'), findsNothing);
+
+    // 2. Populated -> renders anonymized category, city, and INR savings pill
+    final sampleDeal = RecentTransferredDeal.fromJson({
+      'category': 'Hotels & Resorts',
+      'city': 'Goa',
+      'original_price': 33000,
+      'resale_price': 19000,
+      'discount_percent': 42,
+      'savings_amount': 14000,
+      'transferred_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecentlyTransferredStrip(deals: [sampleDeal]),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Recently Transferred on ResaleHub'), findsOneWidget);
+    expect(find.text('Hotels & Resorts \u2022 Goa'), findsOneWidget);
+    expect(find.text('Saved \u20b914,000 (42% OFF)'), findsOneWidget);
+  });
+
+  testWidgets('TC-SOCIAL-004: Social buttons show Google always, Apple only when allowed, at equal size, no overflow on narrow screens',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(340, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final auth = AuthProvider();
+    addTearDown(auth.dispose);
+
+    Future<void> pumpButtons({required bool apple}) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          key: ValueKey('social_$apple'),
+          value: auth,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SocialSignInButtons(showApple: apple),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    // Android / Web style: Google only
+    await pumpButtons(apple: false);
+    expect(find.text('or continue with'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Apple'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // iOS style: Google + Apple with equal width/height
+    await pumpButtons(apple: true);
+    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Apple'), findsOneWidget);
+    final googleSize = tester.getSize(find.byKey(const Key('google_sign_in_button')));
+    final appleSize = tester.getSize(find.byKey(const Key('apple_sign_in_button')));
+    expect(googleSize, equals(appleSize));
+    expect(googleSize.height, equals(48));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _FakeAdminAuthProvider extends _FakeAuthProviderWithAvatar {
+  _FakeAdminAuthProvider(super.profile);
+
+  @override
+  bool get isAdmin => fakeProfile?.isAdmin ?? false;
 }
 

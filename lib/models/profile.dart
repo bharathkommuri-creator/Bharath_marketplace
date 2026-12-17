@@ -46,6 +46,10 @@ class Profile {
   final String? avatarUrl;
   final DateTime? createdAt;
 
+  /// Server-granted moderator flag. Display/gating only; every admin action is
+  /// re-checked in the database (`public.is_admin()`).
+  final bool isAdmin;
+
   Profile({
     required this.id,
     required this.email,
@@ -55,6 +59,7 @@ class Profile {
     this.businessName,
     this.avatarUrl,
     this.createdAt,
+    this.isAdmin = false,
   });
 
   factory Profile.fromJson(Map<String, dynamic> json) {
@@ -69,6 +74,7 @@ class Profile {
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'] as String)
           : null,
+      isAdmin: json['is_admin'] == true,
     );
   }
 
@@ -87,6 +93,7 @@ class Profile {
       businessName: businessName,
       avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
       createdAt: createdAt,
+      isAdmin: isAdmin,
     );
   }
 

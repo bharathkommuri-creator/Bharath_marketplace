@@ -624,10 +624,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     final authProvider = Provider.of<AuthProvider>(context);
     final marketplace = Provider.of<MarketplaceProvider>(context);
     final blockProvider = Provider.of<BlockProvider?>(context);
-    final liveListing = marketplace.allListings.firstWhere(
-      (l) => l.id == this.listing.id,
-      orElse: () => this.listing,
-    );
+    final liveListing =
+        marketplace.findCachedListingById(this.listing.id) ?? this.listing;
     final listing = liveListing;
     final currency = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
     final isOwner = authProvider.currentProfile != null && authProvider.currentProfile!.id == listing.sellerId;
@@ -737,30 +735,31 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               ),
             ),
           if (isOwner) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  foregroundColor: const Color(0xFF2563EB),
-                  elevation: 0,
-                  side: const BorderSide(color: Color(0xFFBFDBFE)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            if (!listing.isTransferred)
+              Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFEFF6FF),
+                    foregroundColor: const Color(0xFF2563EB),
+                    elevation: 0,
+                    side: const BorderSide(color: Color(0xFFBFDBFE)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                  icon: const Icon(Icons.edit_rounded, size: 16),
+                  label: const Text('Edit Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
+                        builder: (_) => EditListingScreen(listing: listing),
+                      ),
+                    );
+                  },
                 ),
-                icon: const Icon(Icons.edit_rounded, size: 16),
-                label: const Text('Edit Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      settings: RouteSettings(name: '/edit-ad?id=${listing.id}'),
-                      builder: (_) => EditListingScreen(listing: listing),
-                    ),
-                  );
-                },
               ),
-            ),
             Padding(
               padding: const EdgeInsets.only(right: 14.0),
               child: ElevatedButton.icon(
@@ -1809,6 +1808,52 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Widget _buildDirectContactSection(BuildContext context, ResaleListing listing) {
+    if (listing.isTransferred) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0FDF4),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF86EFAC)),
+        ),
+        child: const Row(
+          children: [
+            Icon(
+              Icons.check_circle_rounded,
+              color: AppTheme.primaryGreen,
+              size: 24,
+            ),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Booking Transferred',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                      color: Color(0xFF14532D),
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'This reservation has already been marked as transferred. Host contact details are closed for new inquiries.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF166534),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),

@@ -17,6 +17,7 @@ import 'widgets/listing_card_skeleton.dart';
 import 'widgets/listing_compact_tile.dart';
 import 'widgets/location_picker_modal.dart';
 import 'widgets/marketplace_footer.dart';
+import 'widgets/recently_transferred_strip.dart';
 
 class MarketplaceFeedScreen extends StatefulWidget {
   const MarketplaceFeedScreen({super.key});
@@ -106,6 +107,9 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
 
     final nowUtc = DateTime.now().toUtc();
     for (final listing in marketplace.allListings) {
+      if (listing.isTransferred || listing.status == ListingStatus.sold) {
+        continue;
+      }
       if (MarketplaceProvider.isExpiredInIst(
         listing.booking.eventDate,
         now: nowUtc,
@@ -358,6 +362,15 @@ class _MarketplaceFeedScreenState extends State<MarketplaceFeedScreen> {
               child: const HowItWorksBanner(),
             ),
           ),
+
+          // Anonymized "Recently Transferred on ResaleHub" Strip (hidden when 0 deals)
+          if (marketplace.recentTransferredDeals.isNotEmpty)
+            SliverToBoxAdapter(
+              child: RecentlyTransferredStrip(
+                deals: marketplace.recentTransferredDeals,
+                horizontalPadding: horizontalPadding,
+              ),
+            ),
 
           // Section Header: Location-based Recommendations & Category Sort By
           SliverToBoxAdapter(

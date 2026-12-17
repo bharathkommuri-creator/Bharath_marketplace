@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../models/profile.dart';
 import '../services/image_processing_service.dart';
+import '../services/social_auth_service.dart';
 import '../services/storage_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -13,11 +14,13 @@ class AuthProvider extends ChangeNotifier {
   bool _isSavingProfile = false;
   bool _isPasswordRecovery = false;
   String? _lastError;
+  String? _syncingUserId;
   StreamSubscription<AuthState>? _authSub;
 
   Profile? get currentProfile => _currentProfile;
   UserRole get currentRole => _currentProfile?.role ?? UserRole.buyer;
   bool get isLoggedIn => _isLoggedIn;
+  bool get isAdmin => _isLoggedIn && (_currentProfile?.isAdmin ?? false);
   bool get isLoading => _isLoading;
   bool get isUploadingAvatar => _isUploadingAvatar;
   bool get isSavingProfile => _isSavingProfile;
@@ -35,6 +38,14 @@ class AuthProvider extends ChangeNotifier {
         if (data.event == AuthChangeEvent.passwordRecovery) {
           _isPasswordRecovery = true;
           notifyListeners();
+        }
+        // Covers web OAuth redirects (initialSession / signedIn / tokenRefreshed).
+        if ((data.event == AuthChangeEvent.initialSession ||
+                data.event == AuthChangeEvent.signedIn ||
+                data.event == AuthChangeEvent.tokenRefreshed) &&
+            !_isLoggedIn &&
+            data.session != null) {
+          _syncSessionUser(data.session!.user.id);
         }
       });
     } catch (e) {
@@ -55,18 +66,27 @@ class AuthProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Restores active Supabase Auth session on app launch
+  /// Restores active Supabase Auth session on app launch (including a fallback
+  /// URL code/token exchange on Web if an OAuth callback URL is still present).
   Future<void> _initSupabaseSession() async {
     try {
-      final session = Supabase.instance.client.auth.currentSession;
-      if (session != null) {
-        final profile = await _fetchProfileFromSupabase(session.user.id);
-
-        if (profile != null) {
-          _currentProfile = profile;
-          _isLoggedIn = true;
-          notifyListeners();
+      var session = Supabase.instance.client.auth.currentSession;
+      if (session == null && kIsWeb) {
+        final base = Uri.base;
+        final hasOAuthParam = base.queryParameters.containsKey('code') ||
+            base.fragment.contains('access_token=');
+        if (hasOAuthParam) {
+          try {
+            final res =
+                await Supabase.instance.client.auth.getSessionFromUrl(base);
+            session = res.session;
+          } catch (urlErr) {
+            debugPrint('[AuthProvider] Web OAuth URL exchange notice: $urlErr');
+          }
         }
+      }
+      if (session != null) {
+        await _syncSessionUser(session.user.id);
       }
     } catch (e) {
       debugPrint('[AuthProvider] Supabase session init notice: $e');
@@ -85,6 +105,108 @@ class AuthProvider extends ChangeNotifier {
       return 'Please enter a valid mobile number (7–15 digits).';
     }
     return null;
+  }
+
+  /// Loads the profile for an already-authenticated Supabase user.
+  Future<void> _syncSessionUser(String userId) async {
+    if (_isLoggedIn || _syncingUserId == userId) return;
+    _syncingUserId = userId;
+    try {
+      final profile = await _fetchProfileFromSupabase(userId);
+      if (profile != null && !_isLoggedIn) {
+        _currentProfile = profile;
+        _isLoggedIn = true;
+        _isLoading = false;
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[AuthProvider] Session sync notice: $e');
+    } finally {
+      if (_syncingUserId == userId) {
+        _syncingUserId = null;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Social sign-in (Google on Web/Android/iOS, Apple on iOS/macOS)
+  // ---------------------------------------------------------------------------
+
+  /// Returns true when a session was established in-app. On web, Google OAuth
+  /// redirects away, so this returns false without setting an error.
+  Future<bool> signInWithGoogle() => _runSocialSignIn(
+        SocialAuthService.signInWithGoogle,
+      );
+
+  Future<bool> signInWithApple() => _runSocialSignIn(
+        SocialAuthService.signInWithApple,
+      );
+
+  Future<bool> _runSocialSignIn(
+    Future<SocialAuthResult> Function() attempt,
+  ) async {
+    if (_isLoading) return false;
+    _isLoading = true;
+    _lastError = null;
+    notifyListeners();
+
+    try {
+      final result = await attempt();
+
+      if (result.outcome != SocialAuthOutcome.signedIn || result.user == null) {
+        // Cancelled (silent) or web redirect in progress.
+        _isLoading = false;
+        notifyListeners();
+        return false;
+      }
+
+      final user = result.user!;
+
+      // Apple only sends the name on the very first sign-in: persist it now.
+      final appleName = result.appleFullName;
+      if (appleName != null) {
+        await _persistFullName(user.id, appleName);
+      }
+
+      final profile = await _fetchProfileFromSupabase(user.id);
+      if (profile == null) {
+        throw const AuthException('Your account profile could not be loaded.');
+      }
+      _currentProfile = appleName != null
+          ? profile.copyWith(fullName: appleName)
+          : profile;
+      _isLoggedIn = true;
+      _isLoading = false;
+      notifyListeners();
+      return true;
+    } on SocialAuthException catch (e) {
+      _isLoading = false;
+      _lastError = e.message;
+      notifyListeners();
+    } on AuthException catch (e) {
+      _setFailure(e.message);
+    } catch (e) {
+      debugPrint('[AuthProvider] Social sign-in error: $e');
+      _setFailure('Unable to sign in. Please try again.');
+    }
+    return false;
+  }
+
+  Future<void> _persistFullName(String userId, String fullName) async {
+    try {
+      await Supabase.instance.client
+          .from('profiles')
+          .update({'full_name': fullName})
+          .eq('id', userId);
+    } catch (e) {
+      debugPrint('[AuthProvider] Apple name profile update notice: $e');
+    }
+    try {
+      await Supabase.instance.client.auth
+          .updateUser(UserAttributes(data: {'full_name': fullName}));
+    } catch (e) {
+      debugPrint('[AuthProvider] Apple name metadata update notice: $e');
+    }
   }
 
   /// Production Supabase Signup
@@ -367,6 +489,7 @@ class AuthProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('[AuthProvider] Supabase signOut notice: $e');
     }
+    await SocialAuthService.signOutGoogle();
     _currentProfile = null;
     _isLoggedIn = false;
     _isPasswordRecovery = false;
@@ -424,8 +547,16 @@ class AuthProvider extends ChangeNotifier {
       }
 
       final currentUser = Supabase.instance.client.auth.currentUser;
-      final metaPhone =
-          (currentUser?.userMetadata?['phone'] as String?)?.trim();
+      final meta = currentUser?.userMetadata ?? const <String, dynamic>{};
+      final metaPhone = (meta['phone'] as String?)?.trim();
+      final metaAvatar = ((meta['avatar_url'] as String?)?.trim().isNotEmpty == true
+              ? (meta['avatar_url'] as String?)
+              : (meta['picture'] as String?))
+          ?.trim();
+      final metaName = ((meta['full_name'] as String?)?.trim().isNotEmpty == true
+              ? (meta['full_name'] as String?)
+              : (meta['name'] as String?))
+          ?.trim();
 
       if (row != null) {
         UserRole role = UserRole.buyer;
@@ -434,19 +565,43 @@ class AuthProvider extends ChangeNotifier {
         if (roleStr == 'service_provider') role = UserRole.serviceProvider;
 
         String? resolvedPhone = (row['phone'] as String?)?.trim();
+        String? resolvedAvatar = (row['avatar_url'] as String?)?.trim();
+        final backfillUpdates = <String, dynamic>{};
+
         if ((resolvedPhone == null || resolvedPhone.isEmpty) &&
             metaPhone != null &&
             metaPhone.isNotEmpty) {
           resolvedPhone = metaPhone;
+          backfillUpdates['phone'] = metaPhone;
+        }
+        if ((resolvedAvatar == null || resolvedAvatar.isEmpty) &&
+            metaAvatar != null &&
+            metaAvatar.startsWith('https://')) {
+          resolvedAvatar = metaAvatar;
+          backfillUpdates['avatar_url'] = metaAvatar;
+        }
+        if (backfillUpdates.isNotEmpty) {
           try {
             await Supabase.instance.client
                 .from('profiles')
-                .update({'phone': metaPhone})
+                .update(backfillUpdates)
                 .eq('id', userId);
           } catch (_) {}
         }
 
+        // Best-effort: column only exists after the admin migration is applied.
+        var isAdmin = false;
+        try {
+          final adminRow = await Supabase.instance.client
+              .from('profiles')
+              .select('is_admin')
+              .eq('id', userId)
+              .maybeSingle();
+          isAdmin = adminRow?['is_admin'] == true;
+        } catch (_) {}
+
         return Profile(
+          isAdmin: isAdmin,
           id: row['id'] as String,
           fullName: row['full_name'] as String,
           email: row['email'] as String,
@@ -454,7 +609,7 @@ class AuthProvider extends ChangeNotifier {
           phone: (resolvedPhone != null && resolvedPhone.isNotEmpty)
               ? resolvedPhone
               : null,
-          avatarUrl: row['avatar_url'] as String?,
+          avatarUrl: resolvedAvatar,
           createdAt: row['created_at'] != null
               ? DateTime.tryParse(row['created_at'] as String)
               : null,
@@ -462,15 +617,27 @@ class AuthProvider extends ChangeNotifier {
       } else {
         // Auto-heal missing profile row for authenticated Supabase user
         if (currentUser != null) {
-          final userEmail = currentUser.email ?? 'user@resalehub.com';
-          final fullName = (currentUser.userMetadata?['full_name'] as String?) ??
-              userEmail.split('@').first;
+          final rawEmail = (currentUser.email ?? '').trim();
+          final userEmail = rawEmail.isNotEmpty
+              ? rawEmail
+              : '$userId@users.noemail.resalehub.in';
+          final emailPrefix = rawEmail.contains('@')
+              ? rawEmail.split('@').first.trim()
+              : '';
+          final fullName = (metaName != null && metaName.isNotEmpty)
+              ? metaName
+              : (emailPrefix.isNotEmpty ? emailPrefix : 'ResaleHub Member');
+          final safeAvatar =
+              (metaAvatar != null && metaAvatar.startsWith('https://'))
+                  ? metaAvatar
+                  : null;
           await Supabase.instance.client.from('profiles').upsert({
             'id': userId,
             'full_name': fullName,
             'email': userEmail,
             'role': 'buyer',
             if (metaPhone != null && metaPhone.isNotEmpty) 'phone': metaPhone,
+            if (safeAvatar != null) 'avatar_url': safeAvatar,
           });
           return Profile(
             id: userId,
@@ -479,6 +646,7 @@ class AuthProvider extends ChangeNotifier {
             role: UserRole.buyer,
             phone:
                 (metaPhone != null && metaPhone.isNotEmpty) ? metaPhone : null,
+            avatarUrl: safeAvatar,
           );
         }
       }

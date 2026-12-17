@@ -44,38 +44,26 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
 
   final List<Map<String, dynamic>> _reasons = const [
     {
-      'id': 'sold_on_platform',
-      'label': 'Sold / Transferred on ResaleHub',
-      'icon': Icons.check_circle_outline_rounded,
-      'color': Color(0xFF0F9D58),
+      'id': 'host_refunded_or_rescheduled',
+      'label': 'Host refunded / rescheduled',
+      'icon': Icons.domain_verification_rounded,
+      'color': Color(0xFF7C3AED),
     },
     {
-      'id': 'sold_outside',
-      'label': 'Sold / Transferred outside ResaleHub',
-      'icon': Icons.handshake_outlined,
-      'color': Color(0xFF2563EB),
-    },
-    {
-      'id': 'plans_changed',
-      'label': 'Plans changed — using booking myself',
+      'id': 'decided_to_use',
+      'label': 'Decided to use it myself',
       'icon': Icons.event_available_outlined,
       'color': Color(0xFFD97706),
     },
     {
-      'id': 'provider_refunded',
-      'label': 'Cancelled / Refunded by hotel or provider',
-      'icon': Icons.domain_disabled_rounded,
-      'color': Color(0xFF7C3AED),
-    },
-    {
-      'id': 'relist',
-      'label': 'Mistake in listing / Want to modify & re-post',
-      'icon': Icons.edit_note_rounded,
-      'color': Color(0xFF0891B2),
+      'id': 'transferred_outside',
+      'label': 'Transferred elsewhere',
+      'icon': Icons.handshake_outlined,
+      'color': Color(0xFF2563EB),
     },
     {
       'id': 'other',
-      'label': 'Other reason',
+      'label': 'Other',
       'icon': Icons.help_outline_rounded,
       'color': Color(0xFF64748B),
     },
@@ -93,17 +81,13 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
     setState(() => _isDeleting = true);
 
     try {
-      final finalReason = _selectedReason == 'other' && _otherReasonController.text.trim().isNotEmpty
-          ? 'Other: ${_otherReasonController.text.trim()}'
-          : (_reasons.firstWhere((r) => r['id'] == _selectedReason)['label'] as String);
-
-      debugPrint('[DeleteAdDialog] Deleting listing ${widget.listing.id} with reason: $finalReason');
-
       await widget.marketplace.deleteListing(
         listingId: widget.listing.id,
         sellerId: widget.sellerId,
         imageUrl: widget.listing.booking.imageUrl,
         imageUrls: widget.listing.booking.imageUrls,
+        exitReason: _selectedReason!,
+        exitNote: _otherReasonController.text,
       );
 
       if (mounted) {
@@ -291,8 +275,9 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
                 TextField(
                   controller: _otherReasonController,
                   enabled: !_isDeleting,
+                  maxLength: 200,
                   decoration: InputDecoration(
-                    hintText: 'Please specify the reason...',
+                    hintText: 'Please specify the reason (optional)...',
                     hintStyle: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -300,7 +285,7 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
                 ),
               ],
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
               // Action Buttons
               Row(
@@ -314,23 +299,29 @@ class _DeleteAdDialogState extends State<DeleteAdDialog> {
                     child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.bold)),
                   ),
                   const SizedBox(width: 10),
-                  ElevatedButton(
-                    onPressed: (_selectedReason == null || _isDeleting) ? null : _handleConfirmDelete,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade600,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.red.shade200,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  Flexible(
+                    child: ElevatedButton(
+                      onPressed: (_selectedReason == null || _isDeleting) ? null : _handleConfirmDelete,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade600,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: Colors.red.shade200,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: _isDeleting
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : const Text(
+                              'Confirm & Delete Ad',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                     ),
-                    child: _isDeleting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                        : const Text('Confirm & Delete Ad', style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),

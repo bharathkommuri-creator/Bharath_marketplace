@@ -34,6 +34,62 @@ class ListingStats {
   }
 }
 
+/// Anonymized social-proof summary returned by `public.get_recent_transferred_deals`.
+class RecentTransferredDeal {
+  final String category;
+  final String city;
+  final double originalPrice;
+  final double resalePrice;
+  final int discountPercent;
+  final double savingsAmount;
+  final DateTime? transferredAt;
+
+  const RecentTransferredDeal({
+    required this.category,
+    required this.city,
+    required this.originalPrice,
+    required this.resalePrice,
+    required this.discountPercent,
+    required this.savingsAmount,
+    required this.transferredAt,
+  });
+
+  static ({double savingsAmount, int discountPercent}) computeSavings({
+    required double originalPrice,
+    required double resalePrice,
+  }) {
+    if (originalPrice <= 0 || resalePrice <= 0 || resalePrice >= originalPrice) {
+      return (savingsAmount: 0.0, discountPercent: 0);
+    }
+    final savings = originalPrice - resalePrice;
+    final pct = ((savings / originalPrice) * 100).round().clamp(0, 99);
+    return (savingsAmount: savings, discountPercent: pct);
+  }
+
+  factory RecentTransferredDeal.fromJson(Map<String, dynamic> json) {
+    final orig = (json['original_price'] as num?)?.toDouble() ?? 0.0;
+    final resale = (json['resale_price'] as num?)?.toDouble() ?? 0.0;
+    final computed = computeSavings(originalPrice: orig, resalePrice: resale);
+    final dbSavings = (json['savings_amount'] as num?)?.toDouble();
+    final dbPct = (json['discount_percent'] as num?)?.toInt();
+
+    final rawCat = (json['category']?.toString() ?? '').trim();
+    final rawCity = (json['city']?.toString() ?? '').trim();
+
+    return RecentTransferredDeal(
+      category: rawCat.isEmpty ? 'Booking' : rawCat,
+      city: rawCity.isEmpty ? 'India' : rawCity,
+      originalPrice: orig,
+      resalePrice: resale,
+      savingsAmount:
+          (dbSavings != null && dbSavings > 0) ? dbSavings : computed.savingsAmount,
+      discountPercent:
+          (dbPct != null && dbPct > 0) ? dbPct : computed.discountPercent,
+      transferredAt: DateTime.tryParse(json['transferred_at']?.toString() ?? ''),
+    );
+  }
+}
+
 enum ListingSortOption {
   datePublished,
   relevance,
@@ -72,6 +128,7 @@ class MarketplaceProvider extends ChangeNotifier {
 
   List<ResaleListing> _listings = [];
   List<ResaleListing> _myListings = [];
+  List<RecentTransferredDeal> _recentTransferredDeals = const [];
   final Map<String, ResaleListing> _directListingCache = {};
   Map<String, ListingStats> _myListingStats = const {};
   bool _isLoadingMyListings = false;
@@ -92,6 +149,8 @@ class MarketplaceProvider extends ChangeNotifier {
       ['All', 'Hotels', 'Venues', 'Photography', 'Catering', 'Gyms', 'Events', 'Others'];
 
   List<ResaleListing> get allListings => _listings;
+  List<RecentTransferredDeal> get recentTransferredDeals =>
+      _recentTransferredDeals;
   bool get isLoadingMyListings => _isLoadingMyListings;
   Map<String, ListingStats> get myListingStats => _myListingStats;
   ListingStats statsForListing(String listingId) =>
@@ -298,7 +357,86 @@ class MarketplaceProvider extends ChangeNotifier {
 
   MarketplaceProvider() {
     loadListings();
+    loadRecentTransferredDeals();
     _loadSavedLocationPreference();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Exit Reason Normalization & Anonymized Social-Proof Helpers
+  // ---------------------------------------------------------------------------
+
+  /// Maps transfer modal radio choices to canonical `listing_exit_analytics` codes.
+  static String normalizeTransferExitReason(String rawReason) {
+    switch (rawReason.trim().toLowerCase()) {
+      case 'transferred_outside':
+      case 'sold_outside':
+      case 'transferred_elsewhere':
+        return 'transferred_outside';
+      case 'transferred_on_resalehub':
+      case 'sold_on_platform':
+      default:
+        return 'transferred_on_resalehub';
+    }
+  }
+
+  /// Maps delete exit-survey choices to canonical `listing_exit_analytics` codes.
+  static String normalizeDeleteExitReason(String rawReason) {
+    switch (rawReason.trim().toLowerCase()) {
+      case 'host_refunded_or_rescheduled':
+      case 'provider_refunded':
+        return 'host_refunded_or_rescheduled';
+      case 'decided_to_use':
+      case 'plans_changed':
+        return 'decided_to_use';
+      case 'transferred_outside':
+      case 'transferred_elsewhere':
+      case 'sold_outside':
+        return 'transferred_outside';
+      case 'transferred_on_resalehub':
+      case 'sold_on_platform':
+        return 'transferred_on_resalehub';
+      case 'other':
+      case 'relist':
+      default:
+        return 'other';
+    }
+  }
+
+  /// Trims optional seller exit feedback notes cleanly (max 200 UI / 300 DB chars).
+  static String? sanitizeExitNote(String? rawNote, {int maxChars = 200}) {
+    if (rawNote == null) return null;
+    final trimmed = rawNote.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed.length <= maxChars ? trimmed : trimmed.substring(0, maxChars);
+  }
+
+  /// Fetches up to [limit] anonymized recent ResaleHub transfers for the home
+  /// feed social-proof strip. Gracefully leaves the strip hidden if empty or
+  /// if the migration has not been applied yet.
+  Future<void> loadRecentTransferredDeals({int limit = 6}) async {
+    try {
+      final dynamic raw = await Supabase.instance.client.rpc(
+        'get_recent_transferred_deals',
+        params: {'p_limit': limit.clamp(1, 10)},
+      );
+      if (raw is List) {
+        final parsed = <RecentTransferredDeal>[];
+        for (final item in raw) {
+          if (item is Map) {
+            final deal = RecentTransferredDeal.fromJson(
+              Map<String, dynamic>.from(item),
+            );
+            if (deal.savingsAmount > 0 && deal.discountPercent > 0) {
+              parsed.add(deal);
+            }
+          }
+        }
+        _recentTransferredDeals = List<RecentTransferredDeal>.unmodifiable(parsed);
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[MarketplaceProvider] loadRecentTransferredDeals skipped: $e');
+    }
   }
 
   /// Loads saved user location preference from local storage.
@@ -379,6 +517,13 @@ class MarketplaceProvider extends ChangeNotifier {
     id, title, category, location, event_date, original_price,
     deposit_paid, resale_price, provider_name, is_verified,
     image_url, image_urls, cancellation_reason, status, created_at, seller_id,
+    provider_phone, description, map_url, is_transferred, transferred_at
+  ''';
+
+  static const String _guestListingSelectFallbackColumns = '''
+    id, title, category, location, event_date, original_price,
+    deposit_paid, resale_price, provider_name, is_verified,
+    image_url, image_urls, cancellation_reason, status, created_at, seller_id,
     provider_phone, description, map_url
   ''';
 
@@ -386,7 +531,7 @@ class MarketplaceProvider extends ChangeNotifier {
     id, title, category, location, event_date, original_price,
     deposit_paid, resale_price, provider_name, is_verified,
     image_url, image_urls, cancellation_reason, status, created_at, seller_id,
-    provider_phone, description, map_url,
+    provider_phone, description, map_url, is_transferred, transferred_at,
     profiles!resale_listings_seller_id_fkey(full_name)
   ''';
 
@@ -422,11 +567,22 @@ class MarketplaceProvider extends ChangeNotifier {
             .from('public_resale_listings')
             .select(_guestListingSelectColumns)
             .eq('status', 'listed')
+            .eq('is_transferred', false)
             .gte('event_date', todayIstCutoff)
             .order('created_at', ascending: false)
             .range(start, end);
-      } catch (viewErr) {
-        debugPrint('[MarketplaceProvider] Guest view fallback: $viewErr');
+      } catch (_) {
+        try {
+          return await Supabase.instance.client
+              .from('public_resale_listings')
+              .select(_guestListingSelectFallbackColumns)
+              .eq('status', 'listed')
+              .gte('event_date', todayIstCutoff)
+              .order('created_at', ascending: false)
+              .range(start, end);
+        } catch (viewErr) {
+          debugPrint('[MarketplaceProvider] Guest view fallback: $viewErr');
+        }
       }
     }
 
@@ -435,6 +591,8 @@ class MarketplaceProvider extends ChangeNotifier {
           .from('resale_listings')
           .select(_listingSelectColumns)
           .eq('status', 'listed')
+          .eq('is_transferred', false)
+          .eq('is_removed', false)
           .gte('event_date', todayIstCutoff)
           .order('created_at', ascending: false)
           .range(start, end);
@@ -677,6 +835,9 @@ class MarketplaceProvider extends ChangeNotifier {
   List<ResaleListing> get filteredListings {
     final nowUtc = DateTime.now().toUtc();
     final filtered = _listings.where((listing) {
+      if (listing.isTransferred || listing.status == ListingStatus.sold) {
+        return false;
+      }
       if (isExpiredInIst(listing.booking.eventDate, now: nowUtc)) {
         return false;
       }
@@ -719,6 +880,7 @@ class MarketplaceProvider extends ChangeNotifier {
     final cityLower = _userLocation.city.toLowerCase();
     final stateLower = _userLocation.state.toLowerCase();
     return _listings.where((l) {
+      if (l.isTransferred || l.status == ListingStatus.sold) return false;
       if (isExpiredInIst(l.booking.eventDate, now: nowUtc)) return false;
       if (_blockedSellerIds.contains(l.sellerId)) return false;
       final locLower = l.booking.location.toLowerCase();
@@ -732,6 +894,7 @@ class MarketplaceProvider extends ChangeNotifier {
     final cityLower = _userLocation.city.toLowerCase();
     final stateLower = _userLocation.state.toLowerCase();
     return _listings.where((l) {
+      if (l.isTransferred || l.status == ListingStatus.sold) return false;
       if (isExpiredInIst(l.booking.eventDate, now: nowUtc)) return false;
       if (_blockedSellerIds.contains(l.sellerId)) return false;
       final locLower = l.booking.location.toLowerCase();
@@ -743,6 +906,8 @@ class MarketplaceProvider extends ChangeNotifier {
     final nowUtc = DateTime.now().toUtc();
     return _listings
         .where((l) =>
+            !l.isTransferred &&
+            l.status != ListingStatus.sold &&
             !isExpiredInIst(l.booking.eventDate, now: nowUtc) &&
             !_blockedSellerIds.contains(l.sellerId) &&
             l.discountPercentage >= 35)
@@ -1118,14 +1283,66 @@ class MarketplaceProvider extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
-  // DELETE: Remove an existing listing from Supabase & Storage
+  // CLOSE / TRANSFER / DELETE: Persist exit analytics via `close_my_listing`
   // ---------------------------------------------------------------------------
+
+  /// Soft-closes [listingId] as transferred (`close_my_listing(..., 'transferred', ...)`),
+  /// removing it from the active public feed while keeping it in `My Ads` in a
+  /// muted Transferred state and preserving existing chat thread lookups.
+  Future<void> markListingTransferred({
+    required String listingId,
+    required String reason,
+    String? note,
+  }) async {
+    final cleanId = listingId.trim();
+    _requireNonBlank(cleanId, 'Listing ID');
+    final canonicalReason = normalizeTransferExitReason(reason);
+    final cleanNote = sanitizeExitNote(note);
+
+    await Supabase.instance.client.rpc(
+      'close_my_listing',
+      params: {
+        'p_listing_id': cleanId,
+        'p_exit_type': 'transferred',
+        'p_exit_reason': canonicalReason,
+        'p_exit_note': cleanNote,
+      },
+    );
+
+    final now = DateTime.now();
+    final existing = findCachedListingById(cleanId);
+    _listings.removeWhere((l) => l.id == cleanId);
+
+    if (existing != null) {
+      final transferredCopy = existing.copyWith(
+        isTransferred: true,
+        transferredAt: now,
+      );
+      final myIdx = _myListings.indexWhere((l) => l.id == cleanId);
+      if (myIdx >= 0) {
+        _myListings[myIdx] = transferredCopy;
+      } else {
+        _myListings.insert(0, transferredCopy);
+      }
+      if (_directListingCache.containsKey(cleanId)) {
+        _directListingCache[cleanId] = transferredCopy;
+      }
+    }
+
+    notifyListeners();
+
+    if (canonicalReason == 'transferred_on_resalehub') {
+      loadRecentTransferredDeals();
+    }
+  }
 
   Future<bool> deleteListing({
     required String listingId,
     required String sellerId,
     String? imageUrl,
     List<String> imageUrls = const [],
+    String exitReason = 'other',
+    String? exitNote,
   }) async {
     try {
       final existing = _listings.where((l) => l.id == listingId).firstOrNull ??
@@ -1137,12 +1354,33 @@ class MarketplaceProvider extends ChangeNotifier {
         if (existing != null) ...existing.booking.galleryImages,
       };
 
-      // 1. Delete from Supabase PostgreSQL table (RLS verifies seller_id = auth.uid())
-      await Supabase.instance.client
-          .from('resale_listings')
-          .delete()
-          .eq('id', listingId)
-          .eq('seller_id', sellerId);
+      final canonicalReason = normalizeDeleteExitReason(exitReason);
+      final cleanNote = sanitizeExitNote(exitNote);
+
+      // 1. Snapshot exit analytics & delete via `close_my_listing` RPC
+      //    (gracefully falls back to direct DELETE only if migration not yet run).
+      try {
+        await Supabase.instance.client.rpc(
+          'close_my_listing',
+          params: {
+            'p_listing_id': listingId,
+            'p_exit_type': 'deleted',
+            'p_exit_reason': canonicalReason,
+            'p_exit_note': cleanNote,
+          },
+        );
+      } on PostgrestException catch (rpcErr) {
+        final msg = rpcErr.message;
+        if (msg.contains('close_my_listing') || rpcErr.code == 'PGRST202') {
+          await Supabase.instance.client
+              .from('resale_listings')
+              .delete()
+              .eq('id', listingId)
+              .eq('seller_id', sellerId);
+        } else {
+          rethrow;
+        }
+      }
 
       // 2. Remove from local in-memory listings
       _listings.removeWhere((l) => l.id == listingId);
@@ -1285,7 +1523,14 @@ class MarketplaceProvider extends ChangeNotifier {
               .from('public_resale_listings')
               .select(_guestListingSelectColumns)
               .eq('id', id);
-        } catch (_) {}
+        } catch (_) {
+          try {
+            rows = await Supabase.instance.client
+                .from('public_resale_listings')
+                .select(_guestListingSelectFallbackColumns)
+                .eq('id', id);
+          } catch (_) {}
+        }
       }
       if (rows == null) {
         try {
@@ -1299,14 +1544,37 @@ class MarketplaceProvider extends ChangeNotifier {
               .select(_listingSelectFallbackColumns)
               .eq('id', id);
         }
+        // If a non-owner buyer opens an existing chat on a transferred listing,
+        // base-table RLS hides unmasked contact details — resolve safely from
+        // the contact-masked `public_resale_listings` view.
+        if (rows.isEmpty) {
+          try {
+            rows = await Supabase.instance.client
+                .from('public_resale_listings')
+                .select(_guestListingSelectColumns)
+                .eq('id', id);
+          } catch (_) {
+            try {
+              rows = await Supabase.instance.client
+                  .from('public_resale_listings')
+                  .select(_guestListingSelectFallbackColumns)
+                  .eq('id', id);
+            } catch (_) {}
+          }
+        }
       }
 
-      final parsed = _parseRows(rows);
+      final parsed = _parseRows(rows ?? const []);
       if (parsed.isNotEmpty) {
         final fetched = parsed.first;
         _directListingCache[fetched.id] = fetched;
         final existingIdx = _listings.indexWhere((l) => l.id == fetched.id);
-        if (existingIdx >= 0) {
+        if (fetched.isTransferred) {
+          if (existingIdx >= 0) {
+            _listings.removeAt(existingIdx);
+            notifyListeners();
+          }
+        } else if (existingIdx >= 0) {
           _listings[existingIdx] = fetched;
           notifyListeners();
         } else if (!isExpiredInIst(fetched.booking.eventDate)) {
@@ -1369,6 +1637,10 @@ class MarketplaceProvider extends ChangeNotifier {
           mapUrl: row['map_url'] ?? row['proof_document_url'] ?? '',
         );
 
+        final isRowTransferred = row['is_transferred'] == true ||
+            row['status']?.toString() == 'sold' ||
+            row['status']?.toString() == 'transferred';
+
         result.add(
           ResaleListing(
             id: row['id'].toString(),
@@ -1379,9 +1651,13 @@ class MarketplaceProvider extends ChangeNotifier {
             discountPercentage: discount > 0 ? discount : 0,
             cancellationReason:
                 row['cancellation_reason'] ?? 'Schedule conflict',
-            status: ListingStatus.active,
+            status:
+                isRowTransferred ? ListingStatus.sold : ListingStatus.active,
             createdAt: DateTime.tryParse(row['created_at'] ?? '') ??
                 DateTime.now(),
+            isTransferred: isRowTransferred,
+            transferredAt:
+                DateTime.tryParse(row['transferred_at']?.toString() ?? ''),
           ),
         );
       } catch (parseErr) {

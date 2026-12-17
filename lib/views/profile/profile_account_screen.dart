@@ -11,8 +11,8 @@ import '../../providers/block_provider.dart';
 import '../../providers/chat_notification_provider.dart';
 import '../../providers/marketplace_provider.dart';
 import '../../theme/app_theme.dart';
-import 'widgets/blocked_users_dialog.dart';
-import 'widgets/help_faq_dialog.dart';
+import '../admin/admin_moderation_screen.dart';
+import 'widgets/blocked_users_dialog.dart';import 'widgets/help_faq_dialog.dart';
 
 class ProfileAccountScreen extends StatefulWidget {
   const ProfileAccountScreen({super.key});
@@ -1069,6 +1069,20 @@ class _ProfileAccountScreenState extends State<ProfileAccountScreen> {
             ),
             const Divider(height: 1, indent: 56),
             _buildBlockedUsersTile(context),
+            if (Provider.of<AuthProvider>(context).isAdmin) ...[
+              const Divider(height: 1, indent: 56),
+              _buildSettingsTile(
+                icon: Icons.admin_panel_settings_outlined,
+                title: 'Founder Moderation Panel',
+                subtitle: 'Review reports, take down listings & verify ads.',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    settings: const RouteSettings(name: '/admin'),
+                    builder: (_) => const AdminModerationScreen(),
+                  ),
+                ),
+              ),
+            ],
             const Divider(height: 1, indent: 56),
             _buildSettingsTile(
               icon: Icons.help_outline_rounded,

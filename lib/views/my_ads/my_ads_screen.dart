@@ -11,6 +11,7 @@ import '../detail/booking_detail_screen.dart';
 import '../seller/create_listing_screen.dart';
 import '../seller/edit_listing_screen.dart';
 import 'widgets/delete_ad_dialog.dart';
+import 'widgets/mark_transferred_dialog.dart';
 
 class MyAdsScreen extends StatefulWidget {
   const MyAdsScreen({super.key});
@@ -34,6 +35,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
   }
 
   void _openEditScreen(BuildContext context, ResaleListing listing) {
+    if (listing.isTransferred) return;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -41,6 +43,29 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
         builder: (_) => EditListingScreen(listing: listing),
       ),
     );
+  }
+
+  Future<void> _confirmMarkTransferred(
+    BuildContext context,
+    ResaleListing listing,
+    MarketplaceProvider marketplace,
+  ) async {
+    if (listing.isTransferred) return;
+    final bool? marked = await MarkTransferredDialog.show(
+      context,
+      listing: listing,
+      marketplace: marketplace,
+    );
+
+    if (marked == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Awesome! Listing marked as transferred.'),
+          backgroundColor: AppTheme.primaryGreen,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _confirmDelete(
@@ -75,6 +100,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     String userId,
     bool isExpired,
   ) {
+    final isTransferred = listing.isTransferred;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -119,7 +145,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
               ListTile(
                 leading: const Icon(Icons.visibility_outlined, color: AppTheme.primaryGreen),
                 title: const Text('View Ad Details', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('See public booking page', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                subtitle: const Text('See booking summary page', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                 onTap: () {
                   Navigator.pop(context);
                   Navigator.push(
@@ -132,8 +158,32 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                 },
               ),
 
+              // ✅ Mark as Transferred
+              if (!isTransferred)
+                ListTile(
+                  leading: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    color: AppTheme.primaryGreen,
+                  ),
+                  title: const Text(
+                    'Mark as Transferred',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primaryGreen,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Close deal & keep existing chat threads working',
+                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _confirmMarkTransferred(context, listing, marketplace);
+                  },
+                ),
+
               // 🔗 Share Ad
-              if (!isExpired)
+              if (!isExpired && !isTransferred)
                 ListTile(
                   leading: const Icon(Icons.share_rounded, color: AppTheme.primaryGreen),
                   title: const Text('Share Ad', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -144,27 +194,28 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                   },
                 ),
 
-              // ✏️ Edit Ad / Update Date
-              ListTile(
-                leading: Icon(
-                  isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
-                  color: isExpired ? const Color(0xFFB45309) : const Color(0xFF2563EB),
+              // ✏️ Edit Ad / Update Date (disabled once transferred)
+              if (!isTransferred)
+                ListTile(
+                  leading: Icon(
+                    isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
+                    color: isExpired ? const Color(0xFFB45309) : const Color(0xFF2563EB),
+                  ),
+                  title: Text(
+                    isExpired ? 'Update Date & Re-list' : 'Edit Listing',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    isExpired
+                        ? 'Pick a new future reservation date to show in feed again'
+                        : 'Update price, date, or details',
+                    style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _openEditScreen(context, listing);
+                  },
                 ),
-                title: Text(
-                  isExpired ? 'Update Date & Re-list' : 'Edit Listing',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  isExpired
-                      ? 'Pick a new future reservation date to show in feed again'
-                      : 'Update price, date, or details',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openEditScreen(context, listing);
-                },
-              ),
 
               // 🗑️ Delete Ad
               ListTile(
@@ -253,6 +304,65 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     );
   }
 
+  Widget _buildStatusBadge({
+    required bool isTransferred,
+    required bool isExpired,
+    required bool isDesktop,
+  }) {
+    if (isTransferred) {
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: isDesktop ? 8 : 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: const Color(0xFFDCFCE7),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFF86EFAC)),
+        ),
+        child: Text(
+          '✓ Transferred',
+          style: TextStyle(
+            fontSize: isDesktop ? 10 : 9.5,
+            color: const Color(0xFF15803D),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+    if (isExpired) {
+      return Container(
+        padding: EdgeInsets.symmetric(horizontal: isDesktop ? 8 : 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF3C7),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFFFDE68A)),
+        ),
+        child: Text(
+          isDesktop ? '● Date Passed (Hidden from Feed)' : '● Date Passed',
+          style: TextStyle(
+            fontSize: isDesktop ? 10 : 9.5,
+            color: const Color(0xFFB45309),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
+    }
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: isDesktop ? 8 : 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: Colors.green.shade50,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.green.shade200),
+      ),
+      child: Text(
+        isDesktop ? '● Active in Feed' : '● Active',
+        style: TextStyle(
+          fontSize: isDesktop ? 10 : 9.5,
+          color: Colors.green,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final marketplace = context.watch<MarketplaceProvider>();
@@ -275,15 +385,28 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
         ? marketplace.userListings(userId)
         : <ResaleListing>[];
     final nowUtc = DateTime.now().toUtc();
+    final transferredCount = myAds.where((l) => l.isTransferred).length;
     final expiredCount = myAds
         .where(
-          (l) => MarketplaceProvider.isExpiredInIst(
-            l.booking.eventDate,
-            now: nowUtc,
-          ),
+          (l) =>
+              !l.isTransferred &&
+              MarketplaceProvider.isExpiredInIst(
+                l.booking.eventDate,
+                now: nowUtc,
+              ),
         )
         .length;
-    final activeCount = myAds.length - expiredCount;
+    final activeCount = myAds.length - transferredCount - expiredCount;
+
+    String headerCountLabel;
+    if (transferredCount == 0 && expiredCount == 0) {
+      headerCountLabel = '${myAds.length} Active Listings in Marketplace';
+    } else {
+      final parts = <String>['$activeCount Active'];
+      if (transferredCount > 0) parts.add('$transferredCount Transferred');
+      if (expiredCount > 0) parts.add('$expiredCount Date Passed');
+      headerCountLabel = parts.join(' • ');
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -352,9 +475,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            expiredCount == 0
-                                ? '${myAds.length} Active Listings in Marketplace'
-                                : '$activeCount Active • $expiredCount Date Passed',
+                            headerCountLabel,
                             style: const TextStyle(color: Colors.white70, fontSize: 13),
                           ),
                         ],
@@ -394,7 +515,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      expiredCount == 0
+                      (transferredCount == 0 && expiredCount == 0)
                           ? 'My Active Advertisements (${myAds.length})'
                           : 'My Advertisements (${myAds.length})',
                       style: const TextStyle(
@@ -452,10 +573,11 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                           separatorBuilder: (_, __) => const SizedBox(height: 12),
                           itemBuilder: (context, index) {
                             final listing = myAds[index];
-                            final isExpired = MarketplaceProvider.isExpiredInIst(
-                              listing.booking.eventDate,
-                              now: nowUtc,
-                            );
+                            final isExpired = !listing.isTransferred &&
+                                MarketplaceProvider.isExpiredInIst(
+                                  listing.booking.eventDate,
+                                  now: nowUtc,
+                                );
                             final stats = marketplace.statsForListing(listing.id);
 
                             if (isDesktop) {
@@ -497,16 +619,21 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     required ListingStats stats,
     required bool isExpired,
   }) {
+    final isTransferred = listing.isTransferred;
+    final isMuted = isTransferred || isExpired;
+
     return Opacity(
-      opacity: isExpired ? 0.85 : 1.0,
+      opacity: isMuted ? 0.86 : 1.0,
       child: Card(
-        elevation: isExpired ? 0 : 1,
-        color: isExpired ? const Color(0xFFF8FAFC) : Colors.white,
+        elevation: isMuted ? 0 : 1,
+        color: isMuted ? const Color(0xFFF8FAFC) : Colors.white,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight,
+            color: isTransferred
+                ? const Color(0xFFBBF7D0)
+                : (isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight),
           ),
         ),
         child: InkWell(
@@ -565,29 +692,10 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                               ),
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isExpired
-                                  ? const Color(0xFFFEF3C7)
-                                  : Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: isExpired
-                                    ? const Color(0xFFFDE68A)
-                                    : Colors.green.shade200,
-                              ),
-                            ),
-                            child: Text(
-                              isExpired ? '● Date Passed' : '● Active',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                color: isExpired
-                                    ? const Color(0xFFB45309)
-                                    : Colors.green,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                          _buildStatusBadge(
+                            isTransferred: isTransferred,
+                            isExpired: isExpired,
+                            isDesktop: false,
                           ),
                         ],
                       ),
@@ -606,7 +714,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                       Text(
                         'Resale: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)} • Save ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}%)',
                         style: TextStyle(
-                          color: isExpired
+                          color: isMuted
                               ? AppTheme.textMuted
                               : AppTheme.primaryGreen,
                           fontWeight: FontWeight.w700,
@@ -622,7 +730,48 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _buildTractionBar(stats),
-                          if (isExpired)
+                          if (!isTransferred && !isExpired)
+                            InkWell(
+                              onTap: () => _confirmMarkTransferred(
+                                context,
+                                listing,
+                                marketplace,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0FDF4),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFF86EFAC),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle_outline_rounded,
+                                      size: 13.5,
+                                      color: AppTheme.primaryGreen,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Mark Transferred',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (!isTransferred && isExpired)
                             InkWell(
                               onTap: () => _openEditScreen(context, listing),
                               borderRadius: BorderRadius.circular(8),
@@ -688,18 +837,23 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     required ListingStats stats,
     required bool isExpired,
   }) {
+    final isTransferred = listing.isTransferred;
+    final isMuted = isTransferred || isExpired;
+
     return Opacity(
-      opacity: isExpired ? 0.86 : 1.0,
+      opacity: isMuted ? 0.88 : 1.0,
       child: Container(
         decoration: BoxDecoration(
-          color: isExpired ? const Color(0xFFF8FAFC) : Colors.white,
+          color: isMuted ? const Color(0xFFF8FAFC) : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight,
+            color: isTransferred
+                ? const Color(0xFFBBF7D0)
+                : (isExpired ? const Color(0xFFCBD5E1) : AppTheme.borderLight),
           ),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.darkForest.withOpacity(isExpired ? 0.02 : 0.04),
+              color: AppTheme.darkForest.withOpacity(isMuted ? 0.02 : 0.04),
               blurRadius: 10,
               offset: const Offset(0, 2),
             ),
@@ -749,31 +903,10 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: isExpired
-                                ? const Color(0xFFFEF3C7)
-                                : Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: isExpired
-                                  ? const Color(0xFFFDE68A)
-                                  : Colors.green.shade200,
-                            ),
-                          ),
-                          child: Text(
-                            isExpired
-                                ? '● Date Passed (Hidden from Feed)'
-                                : '● Active in Feed',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: isExpired
-                                  ? const Color(0xFFB45309)
-                                  : Colors.green,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _buildStatusBadge(
+                          isTransferred: isTransferred,
+                          isExpired: isExpired,
+                          isDesktop: true,
                         ),
                       ],
                     ),
@@ -788,7 +921,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                     Text(
                       'Resale Price: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.resalePrice)}  •  Buyer Saves: ${NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0).format(listing.buyerSavings)} (${listing.discountPercentage}% off)',
                       style: TextStyle(
-                        color: isExpired
+                        color: isMuted
                             ? AppTheme.textMuted
                             : AppTheme.primaryGreen,
                         fontWeight: FontWeight.w700,
@@ -802,88 +935,117 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
               ),
               const SizedBox(width: 16),
 
-              // Action Buttons: View, Share (active only), Edit / Update Date, Delete
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.darkForest,
-                      side: const BorderSide(color: AppTheme.borderLight),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    icon: const Icon(Icons.visibility_outlined, size: 16),
-                    label: const Text('View', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          settings: RouteSettings(name: '/ad?id=${listing.id}'),
-                          builder: (_) => BookingDetailScreen(listing: listing),
-                        ),
-                      );
-                    },
-                  ),
-                  if (!isExpired) ...[
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: 'Share Ad',
-                      icon: Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: AppTheme.lightMintBg,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
-                        ),
-                        child: const Icon(Icons.share_rounded, size: 16, color: AppTheme.primaryGreen),
+              // Action Buttons: View, Share (active only), Mark Transferred, Edit (disabled if transferred), Delete
+              Flexible(
+                flex: 0,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.darkForest,
+                        side: const BorderSide(color: AppTheme.borderLight),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       ),
-                      onPressed: () => ShareAdModal.show(context, listing: listing),
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
+                      label: const Text('View', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            settings: RouteSettings(name: '/ad?id=${listing.id}'),
+                            builder: (_) => BookingDetailScreen(listing: listing),
+                          ),
+                        );
+                      },
+                    ),
+                    if (!isExpired && !isTransferred)
+                      IconButton(
+                        tooltip: 'Share Ad',
+                        icon: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: AppTheme.lightMintBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppTheme.primaryGreen.withOpacity(0.3)),
+                          ),
+                          child: const Icon(Icons.share_rounded, size: 16, color: AppTheme.primaryGreen),
+                        ),
+                        onPressed: () => ShareAdModal.show(context, listing: listing),
+                      ),
+                    if (!isTransferred)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFF0FDF4),
+                          foregroundColor: const Color(0xFF15803D),
+                          elevation: 0,
+                          side: const BorderSide(color: Color(0xFF86EFAC)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        ),
+                        icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                        label: const Text(
+                          'Mark Transferred',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                        onPressed: () =>
+                            _confirmMarkTransferred(context, listing, marketplace),
+                      ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isTransferred
+                            ? const Color(0xFFF1F5F9)
+                            : (isExpired
+                                ? const Color(0xFFFFFBEB)
+                                : const Color(0xFFEFF6FF)),
+                        foregroundColor: isTransferred
+                            ? AppTheme.textMuted
+                            : (isExpired
+                                ? const Color(0xFFB45309)
+                                : const Color(0xFF2563EB)),
+                        disabledBackgroundColor: const Color(0xFFF1F5F9),
+                        disabledForegroundColor: AppTheme.textMuted,
+                        elevation: 0,
+                        side: BorderSide(
+                          color: isTransferred
+                              ? const Color(0xFFE2E8F0)
+                              : (isExpired
+                                  ? const Color(0xFFFDE68A)
+                                  : const Color(0xFFBFDBFE)),
+                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      icon: Icon(
+                        isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        isExpired ? 'Update Date' : 'Edit Ad',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      onPressed: isTransferred
+                          ? null
+                          : () => _openEditScreen(context, listing),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.red.shade50,
+                        foregroundColor: Colors.red.shade700,
+                        elevation: 0,
+                        side: BorderSide(color: Colors.red.shade200),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      label: const Text('Delete Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      onPressed: () => _confirmDelete(context, listing, marketplace, userId),
                     ),
                   ],
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isExpired
-                          ? const Color(0xFFFFFBEB)
-                          : const Color(0xFFEFF6FF),
-                      foregroundColor: isExpired
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFF2563EB),
-                      elevation: 0,
-                      side: BorderSide(
-                        color: isExpired
-                            ? const Color(0xFFFDE68A)
-                            : const Color(0xFFBFDBFE),
-                      ),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    icon: Icon(
-                      isExpired ? Icons.event_repeat_rounded : Icons.edit_rounded,
-                      size: 16,
-                    ),
-                    label: Text(
-                      isExpired ? 'Update Date' : 'Edit Ad',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                    onPressed: () => _openEditScreen(context, listing),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade50,
-                      foregroundColor: Colors.red.shade700,
-                      elevation: 0,
-                      side: BorderSide(color: Colors.red.shade200),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    ),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                    label: const Text('Delete Ad', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    onPressed: () => _confirmDelete(context, listing, marketplace, userId),
-                  ),
-                ],
+                ),
               ),
             ],
           ),

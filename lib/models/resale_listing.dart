@@ -16,6 +16,8 @@ class ResaleListing {
   final String? currentBuyerName;
   final TransferStep transferStep;
   final DateTime createdAt;
+  final bool isTransferred;
+  final DateTime? transferredAt;
 
   ResaleListing({
     required this.id,
@@ -30,9 +32,16 @@ class ResaleListing {
     this.currentBuyerName,
     this.transferStep = TransferStep.listed,
     required this.createdAt,
+    this.isTransferred = false,
+    this.transferredAt,
   });
 
-  ResaleListing copyWith({String? sellerName}) {
+  ResaleListing copyWith({
+    String? sellerName,
+    ListingStatus? status,
+    bool? isTransferred,
+    DateTime? transferredAt,
+  }) {
     return ResaleListing(
       id: id,
       booking: booking,
@@ -41,11 +50,13 @@ class ResaleListing {
       resalePrice: resalePrice,
       discountPercentage: discountPercentage,
       cancellationReason: cancellationReason,
-      status: status,
+      status: status ?? this.status,
       currentBuyerId: currentBuyerId,
       currentBuyerName: currentBuyerName,
       transferStep: transferStep,
       createdAt: createdAt,
+      isTransferred: isTransferred ?? this.isTransferred,
+      transferredAt: transferredAt ?? this.transferredAt,
     );
   }
 
@@ -66,6 +77,10 @@ class ResaleListing {
       currentBuyerName: json['current_buyer_name'],
       transferStep: _parseStep(json['transfer_step']),
       createdAt: DateTime.tryParse(json['created_at'] ?? '') ?? DateTime.now(),
+      isTransferred: json['is_transferred'] == true ||
+          json['status']?.toString() == 'sold' ||
+          json['status']?.toString() == 'transferred',
+      transferredAt: DateTime.tryParse(json['transferred_at']?.toString() ?? ''),
     );
   }
 
