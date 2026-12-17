@@ -11,6 +11,7 @@ import 'providers/marketplace_provider.dart';
 import 'providers/navigation_provider.dart';
 import 'providers/transfer_provider.dart';
 import 'services/in_app_notification_service.dart';
+import 'services/push_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'views/auth/auth_guard.dart';
 import 'views/auth/auth_screen.dart';
@@ -68,6 +69,9 @@ void main() async {
     url: supabaseUrl,
     publishableKey: supabaseAnonKey,
   );
+
+  // Mobile-only FCM initialization (strict no-op on Web & before google-services.json).
+  await PushNotificationService.initialize();
 
   await SentryFlutter.init(
     (options) {
@@ -181,7 +185,13 @@ class _ResaleMarketplaceAppState extends State<ResaleMarketplaceApp>
       page = AdPageResolver(listingId: id);
     } else if (path == '/chat' && id != null && id.isNotEmpty) {
       // Chatting needs an account; guests are sent to the login screen.
-      page = AuthGuard(child: ChatPageResolver(listingId: id));
+      page = AuthGuard(
+        child: ChatPageResolver(
+          listingId: id,
+          threadId: uri.queryParameters['threadId'],
+          buyerId: uri.queryParameters['buyerId'],
+        ),
+      );
     } else if (path == '/create-ad') {
       page = const AuthGuard(child: CreateListingScreen());
     } else if (path == '/admin') {
@@ -312,6 +322,7 @@ class _AuthGateState extends State<AuthGate> {
           if (userId.isNotEmpty) {
             marketplace.loadMyListings(userId);
             marketplace.loadMyListingStats();
+            PushNotificationService.registerDeviceForAuthenticatedUser(userId);
           }
         });
       }

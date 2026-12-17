@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../models/profile.dart';
 import '../services/image_processing_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/social_auth_service.dart';
 import '../services/storage_service.dart';
 
@@ -118,6 +119,9 @@ class AuthProvider extends ChangeNotifier {
         _isLoggedIn = true;
         _isLoading = false;
         notifyListeners();
+        unawaited(
+          PushNotificationService.registerDeviceForAuthenticatedUser(profile.id),
+        );
       }
     } catch (e) {
       debugPrint('[AuthProvider] Session sync notice: $e');
@@ -178,6 +182,9 @@ class AuthProvider extends ChangeNotifier {
       _isLoggedIn = true;
       _isLoading = false;
       notifyListeners();
+      unawaited(
+        PushNotificationService.registerDeviceForAuthenticatedUser(user.id),
+      );
       return true;
     } on SocialAuthException catch (e) {
       _isLoading = false;
@@ -273,6 +280,9 @@ class AuthProvider extends ChangeNotifier {
       _isLoggedIn = true;
       _isLoading = false;
       notifyListeners();
+      unawaited(
+        PushNotificationService.registerDeviceForAuthenticatedUser(profile.id),
+      );
       return true;
     } on AuthException catch (e) {
       _setFailure(e.message);
@@ -313,6 +323,9 @@ class AuthProvider extends ChangeNotifier {
       _isLoggedIn = true;
       _isLoading = false;
       notifyListeners();
+      unawaited(
+        PushNotificationService.registerDeviceForAuthenticatedUser(profile.id),
+      );
       return true;
     } on AuthException catch (e) {
       _setFailure(e.message);
@@ -484,6 +497,7 @@ class AuthProvider extends ChangeNotifier {
 
   /// Production Supabase Logout
   Future<void> logout() async {
+    await PushNotificationService.unregisterDeviceBeforeSignOut();
     try {
       await Supabase.instance.client.auth.signOut();
     } catch (e) {

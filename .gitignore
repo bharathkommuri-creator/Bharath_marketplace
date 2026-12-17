@@ -13,10 +13,15 @@ build/
 *.lock
 .DS_Store
 
-# V-01 Security: Environment secrets — NEVER commit to git
+# V-01 Security: Environment secrets & signing keys — NEVER commit to git
 .env
-.env.local
-.env.*.local
+.env.*
+supabase/.env*
+*firebase-adminsdk*.json
+service-account*.json
+*.jks
+*.keystore
+android/key.properties
 
 # Generated document exports
 /exports/

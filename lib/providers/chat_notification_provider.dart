@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/in_app_notification_service.dart';
+import '../services/push_notification_service.dart';
 
 /// Tracks unread message counts per private thread for the logged-in user,
 /// and triggers in-app heads-up notifications with sound/haptics when new
@@ -103,10 +104,12 @@ class ChatNotificationProvider extends ChangeNotifier {
   /// Whether in-app notifications are currently enabled.
   bool get notificationsEnabled => _notificationsEnabled;
 
-  /// Toggle notifications on/off. Persists choice and starts/stops polling.
+  /// Toggle notifications on/off. Persists choice, syncs mobile OS push state,
+  /// and starts/stops polling.
   Future<void> setNotificationsEnabled(bool value) async {
     _notificationsEnabled = value;
     await _prefs?.setBool(_prefNotifKey, value);
+    unawaited(PushNotificationService.syncNotificationsEnabled(value));
     if (value) {
       // Restart polling when turned on
       _startPollingTimer();

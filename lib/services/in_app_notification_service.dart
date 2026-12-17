@@ -44,7 +44,7 @@ class InAppNotificationService {
         senderRole: senderRole,
         onTap: () {
           hideNotification();
-          _navigateToChat(adId);
+          _navigateToChat(adId, threadId: threadId, senderName: title);
         },
         onDismiss: hideNotification,
       ),
@@ -66,12 +66,28 @@ class InAppNotificationService {
     _currentEntry = null;
   }
 
-  static void _navigateToChat(String adId) {
+  static void _navigateToChat(
+    String adId, {
+    String? threadId,
+    String? senderName,
+  }) {
     if (adId.isEmpty) return;
+    final cleanThread = (threadId ?? '').trim();
+    final routeUri = Uri(
+      path: '/chat',
+      queryParameters: <String, String>{
+        'id': adId,
+        if (cleanThread.isNotEmpty) 'threadId': cleanThread,
+      },
+    );
     navigatorKey.currentState?.push(
       MaterialPageRoute(
-        settings: RouteSettings(name: '/chat?id=$adId'),
-        builder: (_) => ChatPageResolver(listingId: adId),
+        settings: RouteSettings(name: routeUri.toString()),
+        builder: (_) => ChatPageResolver(
+          listingId: adId,
+          threadId: cleanThread.isEmpty ? null : cleanThread,
+          otherUserName: senderName,
+        ),
       ),
     );
   }

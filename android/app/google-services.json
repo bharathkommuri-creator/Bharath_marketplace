@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "246659297347",
+    "project_id": "resaleplace-c0c4a",
+    "storage_bucket": "resaleplace-c0c4a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:246659297347:android:57e1da2b5dae81f74624f6",
+        "android_client_info": {
+          "package_name": "in.resalehub.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC9p5kmZIa9mnF8ZB0DlDiiQfBCy34kP-w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

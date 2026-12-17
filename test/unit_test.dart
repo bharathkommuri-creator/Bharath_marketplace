@@ -14,6 +14,7 @@ import 'package:resale_marketplace/providers/marketplace_provider.dart';
 import 'package:resale_marketplace/providers/transfer_provider.dart';
 import 'package:resale_marketplace/services/image_processing_service.dart';
 import 'package:resale_marketplace/services/mock_data_service.dart';
+import 'package:resale_marketplace/services/push_notification_service.dart';
 import 'package:resale_marketplace/views/detail/widgets/report_ad_dialog.dart';
 import 'package:resale_marketplace/views/feed/widgets/recently_transferred_strip.dart';
 
@@ -974,6 +975,62 @@ void main() {
       // iOS needs both
       expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.iOS, webClientId: 'w', iosClientId: ''), isFalse);
       expect(OAuthConfig.hasNativeGoogleConfigFor(TargetPlatform.iOS, webClientId: 'w', iosClientId: 'i'), isTrue);
+    });
+  });
+
+  group('TC-PUSH: PushNotificationService Payload Parsing & Web/Test No-Op Safety', () {
+    test('TC-PUSH-001: parseChatTapPayload extracts full fields, recovers from thread_id, and rejects malformed payloads', () {
+      // 1. Standard FCM data payload from send-chat-push
+      final full = PushNotificationService.parseChatTapPayload({
+        'type': 'chat_message',
+        'thread_id': 'ad-111_buyer-222',
+        'listing_id': 'ad-111',
+        'buyer_id': 'buyer-222',
+        'sender_name': 'Ramesh Kumar',
+      });
+      expect(full, isNotNull);
+      expect(full!.listingId, equals('ad-111'));
+      expect(full.buyerId, equals('buyer-222'));
+      expect(full.threadId, equals('ad-111_buyer-222'));
+      expect(full.senderName, equals('Ramesh Kumar'));
+      expect(full.routeName, contains('/chat?'));
+      expect(full.routeName, contains('id=ad-111'));
+      expect(full.routeName, contains('buyerId=buyer-222'));
+
+      // 2. Fallback extraction when only thread_id is present
+      final recovered = PushNotificationService.parseChatTapPayload({
+        'thread_id': 'ad-555_buyer-777',
+      });
+      expect(recovered, isNotNull);
+      expect(recovered!.listingId, equals('ad-555'));
+      expect(recovered.buyerId, equals('buyer-777'));
+      expect(recovered.threadId, equals('ad-555_buyer-777'));
+
+      // 3. Malformed / empty / non-chat payloads return null safely
+      expect(PushNotificationService.parseChatTapPayload(null), isNull);
+      expect(PushNotificationService.parseChatTapPayload(const {}), isNull);
+      expect(
+        PushNotificationService.parseChatTapPayload({
+          'type': 'promo_blast',
+          'listing_id': 'ad-111',
+        }),
+        isNull,
+      );
+      expect(
+        PushNotificationService.parseChatTapPayload({
+          'type': 'chat_message',
+          'listing_id': '   ',
+        }),
+        isNull,
+      );
+    });
+
+    test('TC-PUSH-002: Service lifecycle calls are safe no-ops when Firebase is uninitialized', () async {
+      await PushNotificationService.initialize();
+      await PushNotificationService.registerDeviceForAuthenticatedUser('user-1');
+      await PushNotificationService.syncNotificationsEnabled(false);
+      await PushNotificationService.unregisterDeviceBeforeSignOut();
+      PushNotificationService.flushPendingTapNavigation();
     });
   });
 }
